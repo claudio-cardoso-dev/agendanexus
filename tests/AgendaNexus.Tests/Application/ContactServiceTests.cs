@@ -35,50 +35,7 @@ public sealed class ContactServiceTests
             new ContactQueryParametersValidator());
     }
 
-    [Fact]
-    public async Task CreateAsync_ShouldPersistWithEfCoreRepositoryAndReturnMappedResponse()
-    {
-        var request = new CreateContactRequest("Carlos Almeida", "Carlos@Example.com", "(11) 98888-7777");
-
-        var response = await _service.CreateAsync(request);
-
-        response.Id.Should().NotBeEmpty();
-        response.Name.Should().Be("Carlos Almeida");
-        response.Email.Should().Be("carlos@example.com");
-        response.Phone.Should().Be("11988887777");
-        response.IsActive.Should().BeTrue();
-
-        _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Once);
-        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task CreateAsync_ShouldThrowValidationException_WhenEmailAlreadyExists()
-    {
-        _readRepositoryMock
-            .Setup(r => r.ExistsByEmailAsync("carlos@example.com", null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
-        var request = new CreateContactRequest("Carlos Almeida", "carlos@example.com", "(11) 98888-7777");
-
-        var act = () => _service.CreateAsync(request);
-
-        await act.Should().ThrowAsync<ValidationException>();
-        _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task GetByIdAsync_ShouldThrowNotFoundException_WhenContactDoesNotExist()
-    {
-        var id = Guid.NewGuid();
-        _readRepositoryMock
-            .Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Contact?)null);
-
-        var act = () => _service.GetByIdAsync(id);
-
-        await act.Should().ThrowAsync<NotFoundException>();
-    }
+    // --- GetPagedAsync ---
 
     [Fact]
     public async Task GetPagedAsync_ShouldReturnMappedPagedResult_FromDapperReadRepository()
@@ -103,9 +60,132 @@ public sealed class ContactServiceTests
 
         result.TotalCount.Should().Be(2);
         result.TotalPages.Should().Be(1);
+        result.HasPreviousPage.Should().BeFalse();
+        result.HasNextPage.Should().BeFalse();
         result.Items.Should().HaveCount(2);
         result.Items.Select(c => c.Name).Should().ContainInOrder("Ana Clara", "Bruno Lima");
     }
+
+    [Fact]
+    public async Task GetPagedAsync_ShouldThrowValidationException_WhenQueryParametersAreInvalid()
+    {
+        var invalidParams = new ContactQueryParameters { PageNumber = 0, PageSize = 200, SortBy = "invalid" };
+
+        var act = () => _service.GetPagedAsync(invalidParams);
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _readRepositoryMock.Verify(
+            r => r.GetPagedAsync(It.IsAny<ContactFilter>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    // --- GetByIdAsync ---
+
+    [Fact]
+    public async Task GetByIdAsync_ShouldReturnMappedContact_WhenContactExists()
+    {
+        var contact = new Contact("Ana Clara", "ana@example.com", "(11) 98765-4321");
+
+        _readRepositoryMock
+            .Setup(r => r.GetByIdAsync(contact.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(contact);
+
+        var result = await _service.GetByIdAsync(contact.Id);
+
+        result.Id.Should().Be(contact.Id);
+        result.Name.Should().Be("Ana Clara");
+        result.Email.Should().Be("ana@example.com");
+        result.Phone.Should().Be("11987654321");
+        result.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_ShouldThrowNotFoundException_WhenContactDoesNotExist()
+    {
+        var id = Guid.NewGuid();
+        _readRepositoryMock
+            .Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Contact?)null);
+
+        var act = () => _service.GetByIdAsync(id);
+
+        await act.Should().ThrowAsync<NotFoundException>()
+            .WithMessage($"*{id}*");
+    }
+
+    // --- CreateAsync ---
+
+    [Fact]
+    public async Task CreateAsync_ShouldPersistWithEfCoreRepositoryAndReturnMappedResponse()
+    {
+        var request = new CreateContactRequest("Carlos Almeida", "Carlos@Example.com", "(11) 98888-7777");
+
+        var response = await _service.CreateAsync(request);
+
+        response.Id.Should().NotBeEmpty();
+        response.Name.Should().Be("Carlos Almeida");
+        response.Email.Should().Be("carlos@example.com");
+        response.Phone.Should().Be("11988887777");
+        response.IsActive.Should().BeTrue();
+        response.UpdatedAt.Should().BeNull();
+
+        _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldThrowValidationException_WhenFieldsAreInvalid()
+    {
+        var request = new CreateContactRequest("Ab", "email-invalido", "123");
+
+        var act = () => _service.CreateAsync(request);
+
+        var ex = await act.Should().ThrowAsync<ValidationException>();
+        ex.Which.Errors.Should().Contain(e => e.PropertyName == nameof(CreateContactRequest.Name));
+        ex.Which.Errors.Should().Contain(e => e.PropertyName == nameof(CreateContactRequest.Email));
+        ex.Which.Errors.Should().Contain(e => e.PropertyName == nameof(CreateContactRequest.Phone));
+
+        _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldThrowValidationException_WhenEmailAlreadyExists()
+    {
+        _readRepositoryMock
+            .Setup(r => r.ExistsByEmailAsync("carlos@example.com", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var request = new CreateContactRequest("Carlos Almeida", "carlos@example.com", "(11) 98888-7777");
+
+        var act = () => _service.CreateAsync(request);
+
+        var ex = await act.Should().ThrowAsync<ValidationException>();
+        ex.Which.Errors.Should().ContainSingle(e => e.ErrorCode == "DuplicateEmail");
+
+        _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ShouldThrowValidationException_WhenPhoneAlreadyExists()
+    {
+        _readRepositoryMock
+            .Setup(r => r.ExistsByPhoneAsync("11988887777", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var request = new CreateContactRequest("Carlos Almeida", "carlos@example.com", "+55 (11) 98888-7777");
+
+        var act = () => _service.CreateAsync(request);
+
+        var ex = await act.Should().ThrowAsync<ValidationException>();
+        ex.Which.Errors.Should().ContainSingle(e => e.ErrorCode == "DuplicatePhone");
+
+        _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // --- UpdateAsync ---
 
     [Fact]
     public async Task UpdateAsync_ShouldUpdateContactAndSaveChanges()
@@ -122,12 +202,159 @@ public sealed class ContactServiceTests
 
         updated.Name.Should().Be("Ana Maria");
         updated.Email.Should().Be("ana.maria@example.com");
+        updated.Phone.Should().Be("11987654321");
         updated.IsActive.Should().BeFalse();
         updated.UpdatedAt.Should().NotBeNull();
 
         _writeRepositoryMock.Verify(r => r.Update(existing), Times.Once);
         _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldThrowNotFoundException_WhenContactDoesNotExist()
+    {
+        var id = Guid.NewGuid();
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Contact?)null);
+
+        var request = new UpdateContactRequest("Ana Maria", "ana@example.com", "(11) 98765-4321", true);
+
+        var act = () => _service.UpdateAsync(id, request);
+
+        await act.Should().ThrowAsync<NotFoundException>();
+        _writeRepositoryMock.Verify(r => r.Update(It.IsAny<Contact>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldThrowValidationException_WhenEmailBelongsToAnotherContact()
+    {
+        var existing = new Contact("Ana Clara", "ana@example.com", "11987654321");
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        _readRepositoryMock
+            .Setup(r => r.ExistsByEmailAsync("outro@example.com", existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var request = new UpdateContactRequest("Ana Clara", "outro@example.com", "(11) 98765-4321", true);
+
+        var act = () => _service.UpdateAsync(existing.Id, request);
+
+        var ex = await act.Should().ThrowAsync<ValidationException>();
+        ex.Which.Errors.Should().ContainSingle(e => e.ErrorCode == "DuplicateEmail");
+        _writeRepositoryMock.Verify(r => r.Update(It.IsAny<Contact>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldThrowValidationException_WhenPhoneBelongsToAnotherContact()
+    {
+        var existing = new Contact("Ana Clara", "ana@example.com", "11987654321");
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        _readRepositoryMock
+            .Setup(r => r.ExistsByPhoneAsync("21999887766", existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var request = new UpdateContactRequest("Ana Clara", "ana@example.com", "(21) 99988-7766", true);
+
+        var act = () => _service.UpdateAsync(existing.Id, request);
+
+        var ex = await act.Should().ThrowAsync<ValidationException>();
+        ex.Which.Errors.Should().ContainSingle(e => e.ErrorCode == "DuplicatePhone");
+        _writeRepositoryMock.Verify(r => r.Update(It.IsAny<Contact>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ShouldThrowValidationException_WhenFieldsAreInvalid()
+    {
+        var existing = new Contact("Ana Clara", "ana@example.com", "11987654321");
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var request = new UpdateContactRequest("Jo", "invalido", "000", true);
+
+        var act = () => _service.UpdateAsync(existing.Id, request);
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _writeRepositoryMock.Verify(r => r.Update(It.IsAny<Contact>()), Times.Never);
+    }
+
+    // --- ActivateAsync ---
+
+    [Fact]
+    public async Task ActivateAsync_ShouldActivateContactAndSaveChanges()
+    {
+        var existing = new Contact("Ana Clara", "ana@example.com", "11987654321");
+        existing.Deactivate();
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        await _service.ActivateAsync(existing.Id);
+
+        existing.IsActive.Should().BeTrue();
+        _writeRepositoryMock.Verify(r => r.Update(existing), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ActivateAsync_ShouldThrowNotFoundException_WhenContactDoesNotExist()
+    {
+        var id = Guid.NewGuid();
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Contact?)null);
+
+        var act = () => _service.ActivateAsync(id);
+
+        await act.Should().ThrowAsync<NotFoundException>();
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // --- DeactivateAsync ---
+
+    [Fact]
+    public async Task DeactivateAsync_ShouldDeactivateContactAndSaveChanges()
+    {
+        var existing = new Contact("Ana Clara", "ana@example.com", "11987654321");
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(existing.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        await _service.DeactivateAsync(existing.Id);
+
+        existing.IsActive.Should().BeFalse();
+        existing.UpdatedAt.Should().NotBeNull();
+        _writeRepositoryMock.Verify(r => r.Update(existing), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeactivateAsync_ShouldThrowNotFoundException_WhenContactDoesNotExist()
+    {
+        var id = Guid.NewGuid();
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Contact?)null);
+
+        var act = () => _service.DeactivateAsync(id);
+
+        await act.Should().ThrowAsync<NotFoundException>();
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // --- DeleteAsync ---
 
     [Fact]
     public async Task DeleteAsync_ShouldRemoveContactAndSaveChanges()
@@ -142,5 +369,20 @@ public sealed class ContactServiceTests
 
         _writeRepositoryMock.Verify(r => r.Delete(existing), Times.Once);
         _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ShouldThrowNotFoundException_WhenContactDoesNotExist()
+    {
+        var id = Guid.NewGuid();
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Contact?)null);
+
+        var act = () => _service.DeleteAsync(id);
+
+        await act.Should().ThrowAsync<NotFoundException>();
+        _writeRepositoryMock.Verify(r => r.Delete(It.IsAny<Contact>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

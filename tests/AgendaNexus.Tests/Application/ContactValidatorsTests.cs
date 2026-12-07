@@ -11,6 +11,8 @@ public sealed class ContactValidatorsTests
 {
     private readonly Mock<IContactReadRepository> _readRepositoryMock = new();
 
+    // --- CreateContactRequestValidator ---
+
     [Fact]
     public async Task CreateValidator_ShouldPass_WhenRequestIsValidAndUnique()
     {
@@ -45,6 +47,19 @@ public sealed class ContactValidatorsTests
         result.Errors.Should().Contain(e => e.PropertyName == nameof(CreateContactRequest.Name));
     }
 
+    [Fact]
+    public async Task CreateValidator_ShouldFail_WhenNameExceedsMaxLength()
+    {
+        var validator = new CreateContactRequestValidator(_readRepositoryMock.Object);
+        var longName = new string('A', 151);
+        var request = new CreateContactRequest(longName, "maria@example.com", "(11) 98765-4321");
+
+        var result = await validator.ValidateAsync(request);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(CreateContactRequest.Name));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("invalido")]
@@ -56,6 +71,19 @@ public sealed class ContactValidatorsTests
     {
         var validator = new CreateContactRequestValidator(_readRepositoryMock.Object);
         var request = new CreateContactRequest("Maria Silva", invalidEmail, "(11) 98765-4321");
+
+        var result = await validator.ValidateAsync(request);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(CreateContactRequest.Email));
+    }
+
+    [Fact]
+    public async Task CreateValidator_ShouldFail_WhenEmailExceeds254Characters()
+    {
+        var validator = new CreateContactRequestValidator(_readRepositoryMock.Object);
+        var longEmail = $"{new string('a', 245)}@example.com";
+        var request = new CreateContactRequest("Maria Silva", longEmail, "(11) 98765-4321");
 
         var result = await validator.ValidateAsync(request);
 
@@ -120,6 +148,8 @@ public sealed class ContactValidatorsTests
         result.Errors.Should().Contain(e => e.PropertyName == nameof(CreateContactRequest.Phone) && e.ErrorCode == "DuplicatePhone");
     }
 
+    // --- UpdateContactRequestValidator ---
+
     [Fact]
     public async Task UpdateValidator_ShouldPassContactIdToExcludeOwnRecordFromDuplicateCheck()
     {
@@ -141,5 +171,93 @@ public sealed class ContactValidatorsTests
         result.IsValid.Should().BeTrue();
         _readRepositoryMock.Verify(r => r.ExistsByEmailAsync("maria@example.com", contactId, It.IsAny<CancellationToken>()), Times.Once);
         _readRepositoryMock.Verify(r => r.ExistsByPhoneAsync("11987654321", contactId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateValidator_ShouldFail_WhenNameEmailAndPhoneAreInvalid()
+    {
+        var validator = new UpdateContactRequestValidator(_readRepositoryMock.Object);
+        var request = new UpdateContactRequest("Ab", "invalido", "(00) 1234-5678", true);
+
+        var result = await validator.ValidateAsync(request);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(UpdateContactRequest.Name));
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(UpdateContactRequest.Email));
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(UpdateContactRequest.Phone));
+    }
+
+    [Fact]
+    public async Task UpdateValidator_ShouldFail_WhenEmailOrPhoneBelongsToAnotherContact()
+    {
+        var contactId = Guid.NewGuid();
+        _readRepositoryMock
+            .Setup(r => r.ExistsByEmailAsync("duplicado@example.com", contactId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _readRepositoryMock
+            .Setup(r => r.ExistsByPhoneAsync("21987654321", contactId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var validator = new UpdateContactRequestValidator(_readRepositoryMock.Object);
+        var request = new UpdateContactRequest("Maria Silva", "duplicado@example.com", "(21) 98765-4321", true);
+        var context = new ValidationContext<UpdateContactRequest>(request);
+        context.RootContextData[ValidationRules.ContactIdContextKey] = contactId;
+
+        var result = await validator.ValidateAsync(context);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(UpdateContactRequest.Email) && e.ErrorCode == "DuplicateEmail");
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(UpdateContactRequest.Phone) && e.ErrorCode == "DuplicatePhone");
+    }
+
+    // --- ContactQueryParametersValidator ---
+
+    [Theory]
+    [InlineData(1, 10, "name")]
+    [InlineData(2, 50, "email")]
+    [InlineData(1, 100, "createdAt")]
+    [InlineData(1, 1, "updatedAt")]
+    [InlineData(3, 25, "isActive")]
+    [InlineData(1, 10, null)]
+    public void QueryParametersValidator_ShouldPass_WhenParametersAreValid(int pageNumber, int pageSize, string? sortBy)
+    {
+        var validator = new ContactQueryParametersValidator();
+        var parameters = new ContactQueryParameters
+        {
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortBy = sortBy
+        };
+
+        var result = validator.Validate(parameters);
+
+        result.IsValid.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(0, 10, "name", nameof(ContactQueryParameters.PageNumber))]
+    [InlineData(-1, 10, "name", nameof(ContactQueryParameters.PageNumber))]
+    [InlineData(1, 0, "name", nameof(ContactQueryParameters.PageSize))]
+    [InlineData(1, 101, "name", nameof(ContactQueryParameters.PageSize))]
+    [InlineData(1, 10, "password", nameof(ContactQueryParameters.SortBy))]
+    [InlineData(1, 10, "name; DROP TABLE contacts", nameof(ContactQueryParameters.SortBy))]
+    public void QueryParametersValidator_ShouldFail_WhenParametersAreInvalid(
+        int pageNumber,
+        int pageSize,
+        string sortBy,
+        string expectedProperty)
+    {
+        var validator = new ContactQueryParametersValidator();
+        var parameters = new ContactQueryParameters
+        {
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            SortBy = sortBy
+        };
+
+        var result = validator.Validate(parameters);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == expectedProperty);
     }
 }
