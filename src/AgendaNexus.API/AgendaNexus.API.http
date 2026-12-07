@@ -1,6 +1,39 @@
-@AgendaNexus.API_HostAddress = http://localhost:5212
+@AgendaNexus_HostAddress = http://localhost:5200
 
-GET {{AgendaNexus.API_HostAddress}}/weatherforecast/
+### Listar contatos paginados
+GET {{AgendaNexus_HostAddress}}/api/contacts?pageNumber=1&pageSize=10&sortBy=name&sortDescending=false
 Accept: application/json
 
-###
+### Criar contato
+POST {{AgendaNexus_HostAddress}}/api/contacts
+Content-Type: application/json
+
+{
+  "name": "Maria Silva",
+  "email": "maria.silva@example.com",
+  "phone": "(11) 98765-4321"
+}
+
+### Buscar contato por ID
+GET {{AgendaNexus_HostAddress}}/api/contacts/00000000-0000-0000-0000-000000000000
+Accept: application/json
+
+### Atualizar contato
+PUT {{AgendaNexus_HostAddress}}/api/contacts/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{
+  "name": "Maria Souza",
+  "email": "maria.souza@example.com",
+  "phone": "(11) 98765-4321",
+  "isActive": true
+}
+
+### Desativar contato
+PATCH {{AgendaNexus_HostAddress}}/api/contacts/00000000-0000-0000-0000-000000000000/deactivate
+
+### Ativar contato
+PATCH {{AgendaNexus_HostAddress}}/api/contacts/00000000-0000-0000-0000-000000000000/activate
+
+### Excluir contato
+DELETE {{AgendaNexus_HostAddress}}/api/contacts/00000000-0000-0000-0000-000000000000
