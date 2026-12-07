@@ -1,0 +1,6 @@
+@AgendaNexus.API_HostAddress = http://localhost:5212
+
+GET {{AgendaNexus.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
