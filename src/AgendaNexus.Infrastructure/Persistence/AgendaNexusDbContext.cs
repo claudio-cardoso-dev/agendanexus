@@ -1,0 +1,20 @@
+using AgendaNexus.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace AgendaNexus.Infrastructure.Persistence;
+
+public sealed class AgendaNexusDbContext : DbContext
+{
+    public AgendaNexusDbContext(DbContextOptions<AgendaNexusDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<Contact> Contacts => Set<Contact>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AgendaNexusDbContext).Assembly);
+        base.OnModelCreating(modelBuilder);
+    }
+}
