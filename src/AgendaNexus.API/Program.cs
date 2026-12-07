@@ -40,6 +40,8 @@ if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swa
         options.SwaggerEndpoint("/swagger/v1/swagger.json", "Agenda Nexus API v1");
         options.RoutePrefix = "swagger";
     });
+
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 }
 
 app.UseHttpsRedirection();
