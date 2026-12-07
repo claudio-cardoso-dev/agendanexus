@@ -1,4 +1,4 @@
-@AgendaNexus_HostAddress = http://localhost:5200
+@AgendaNexus_HostAddress = http://localhost:5212
 
 ### Listar contatos paginados
 GET {{AgendaNexus_HostAddress}}/api/contacts?pageNumber=1&pageSize=10&sortBy=name&sortDescending=false

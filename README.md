@@ -44,7 +44,7 @@ O `GlobalExceptionMiddleware` intercepta exceções não tratadas e retorna resp
 
 ## Endpoints da API
 
-Base URL local: `http://localhost:5200` (Swagger UI em `/swagger`)
+Base URL local: `http://localhost:5212` (Swagger UI em `/swagger`)
 
 | Método | Rota | Descrição |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ dotnet ef database update --project src/AgendaNexus.Infrastructure --startup-pro
 dotnet run --project src/AgendaNexus.API
 ```
 
-Acesse o Swagger UI na URL exibida no console (ex.: `http://localhost:5200/swagger` ou porta configurada em `launchSettings.json`).
+Acesse o Swagger UI na URL exibida no console (ex.: `http://localhost:5212/swagger` ou porta configurada em `launchSettings.json`). PostgreSQL sobe na porta `5433` pelo `docker-compose.yml`.
 
 ### 5. Executar Testes Automatizados
 
