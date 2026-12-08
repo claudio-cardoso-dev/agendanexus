@@ -5,8 +5,10 @@ using AgendaNexus.Application.Features.Contacts.Commands.CreateContact;
 using AgendaNexus.Application.Features.Contacts.Commands.StatusAndDelete;
 using AgendaNexus.Application.Features.Contacts.Commands.UpdateContact;
 using AgendaNexus.Application.Features.Contacts.Queries.ExportContacts;
+using AgendaNexus.Application.Features.Contacts.Queries.GetAuditLogs;
 using AgendaNexus.Application.Features.Contacts.Queries.GetContactById;
 using AgendaNexus.Application.Features.Contacts.Queries.GetContactsPaged;
+using AgendaNexus.Application.Interfaces;
 using AgendaNexus.Application.Mappings;
 using AgendaNexus.Domain.Common;
 using AgendaNexus.Domain.Entities;
@@ -16,7 +18,6 @@ using AgendaNexus.Infrastructure.Exports;
 using AutoMapper;
 using FluentAssertions;
 using FluentValidation;
-using MediatR;
 using Moq;
 
 namespace AgendaNexus.Tests.Application;
@@ -25,6 +26,8 @@ public sealed class ContactCqrsTests
 {
     private readonly Mock<IContactWriteRepository> _writeRepositoryMock = new();
     private readonly Mock<IContactReadRepository> _readRepositoryMock = new();
+    private readonly Mock<IContactAuditReadRepository> _auditReadRepositoryMock = new();
+    private readonly Mock<IContactEventPublisher> _eventPublisherMock = new();
     private readonly IMapper _mapper;
 
     public ContactCqrsTests()
@@ -56,11 +59,14 @@ public sealed class ContactCqrsTests
     }
 
     [Fact]
-    public async Task ValidationBehavior_ShouldInvokeNextHandler_WhenCommandIsValid()
+    public async Task ValidationBehavior_ShouldInvokeNextHandlerAndPublishEvent_WhenCommandIsValid()
     {
         var validator = new CreateContactCommandValidator(_readRepositoryMock.Object);
         var behavior = new ValidationBehavior<CreateContactCommand, ContactResponse>([validator]);
-        var handler = new CreateContactCommandHandler(_writeRepositoryMock.Object, _mapper);
+        var handler = new CreateContactCommandHandler(
+            _writeRepositoryMock.Object,
+            _eventPublisherMock.Object,
+            _mapper);
 
         var command = new CreateContactCommand("Maria Silva", "maria@example.com", "(11) 98765-4321", true);
 
@@ -74,17 +80,25 @@ public sealed class ContactCqrsTests
         result.HasWhatsApp.Should().BeTrue();
         _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Once);
         _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _eventPublisherMock.Verify(
+            p => p.PublishAsync(
+                It.Is<ContactIntegrationEvent>(e => e.EventType == "ContactCreated" && e.ContactEmail == "maria@example.com"),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
-    public async Task UpdateContactCommandHandler_ShouldUpdateExistingContact()
+    public async Task UpdateContactCommandHandler_ShouldUpdateExistingContactAndPublishEvent()
     {
         var contact = new Contact("Ana Clara", "ana@example.com", "11987654321");
         _writeRepositoryMock
             .Setup(r => r.GetByIdForUpdateAsync(contact.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(contact);
 
-        var handler = new UpdateContactCommandHandler(_writeRepositoryMock.Object, _mapper);
+        var handler = new UpdateContactCommandHandler(
+            _writeRepositoryMock.Object,
+            _eventPublisherMock.Object,
+            _mapper);
         var updated = await handler.Handle(
             new UpdateContactCommand(contact.Id, "Ana Souza", "ana.souza@example.com", "(11) 98765-4321", true, true),
             CancellationToken.None);
@@ -92,6 +106,11 @@ public sealed class ContactCqrsTests
         updated.Name.Should().Be("Ana Souza");
         updated.HasWhatsApp.Should().BeTrue();
         _writeRepositoryMock.Verify(r => r.Update(contact), Times.Once);
+        _eventPublisherMock.Verify(
+            p => p.PublishAsync(
+                It.Is<ContactIntegrationEvent>(e => e.EventType == "ContactUpdated" && e.ContactId == contact.Id),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -141,7 +160,7 @@ public sealed class ContactCqrsTests
     }
 
     [Fact]
-    public async Task StatusDeleteAndBulkHandlers_ShouldExecuteThroughWriteRepository()
+    public async Task StatusDeleteAndBulkHandlers_ShouldExecuteAndPublishEvents()
     {
         var contact = new Contact("Carlos Lima", "carlos@example.com", "11987654321");
         _writeRepositoryMock
@@ -151,17 +170,48 @@ public sealed class ContactCqrsTests
             .Setup(r => r.GetByIdsForUpdateAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([contact]);
 
-        await new DeactivateContactCommandHandler(_writeRepositoryMock.Object)
+        await new DeactivateContactCommandHandler(_writeRepositoryMock.Object, _eventPublisherMock.Object)
             .Handle(new DeactivateContactCommand(contact.Id), CancellationToken.None);
         contact.IsActive.Should().BeFalse();
 
-        await new ActivateContactCommandHandler(_writeRepositoryMock.Object)
+        await new ActivateContactCommandHandler(_writeRepositoryMock.Object, _eventPublisherMock.Object)
             .Handle(new ActivateContactCommand(contact.Id), CancellationToken.None);
         contact.IsActive.Should().BeTrue();
 
-        var bulkResult = await new BulkDeleteContactsCommandHandler(_writeRepositoryMock.Object)
+        var bulkResult = await new BulkDeleteContactsCommandHandler(_writeRepositoryMock.Object, _eventPublisherMock.Object)
             .Handle(new BulkDeleteContactsCommand([contact.Id]), CancellationToken.None);
         bulkResult.AffectedCount.Should().Be(1);
+
+        _eventPublisherMock.Verify(
+            p => p.PublishAsync(It.Is<ContactIntegrationEvent>(e => e.EventType == "ContactDeactivated"), It.IsAny<CancellationToken>()),
+            Times.Once);
+        _eventPublisherMock.Verify(
+            p => p.PublishAsync(It.Is<ContactIntegrationEvent>(e => e.EventType == "ContactActivated"), It.IsAny<CancellationToken>()),
+            Times.Once);
+        _eventPublisherMock.Verify(
+            p => p.PublishAsync(It.Is<ContactIntegrationEvent>(e => e.EventType == "ContactDeleted"), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetContactAuditLogsQueryHandler_ShouldReturnMappedAuditLogsAndClampLimit()
+    {
+        var log = new ContactAuditLog(
+            Guid.NewGuid(),
+            "ContactCreated",
+            "Maria Silva",
+            "maria@example.com",
+            "11987654321",
+            DateTime.UtcNow);
+
+        _auditReadRepositoryMock
+            .Setup(r => r.GetRecentAsync(200, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([log]);
+
+        var handler = new GetContactAuditLogsQueryHandler(_auditReadRepositoryMock.Object, _mapper);
+        var result = await handler.Handle(new GetContactAuditLogsQuery(999), CancellationToken.None);
+
+        result.Should().ContainSingle(r => r.EventType == "ContactCreated" && r.ContactName == "Maria Silva");
     }
 
     [Fact]

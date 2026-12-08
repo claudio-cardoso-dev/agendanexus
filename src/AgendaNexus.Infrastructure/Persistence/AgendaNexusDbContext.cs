@@ -12,6 +12,7 @@ public sealed class AgendaNexusDbContext : DbContext
 
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<ContactAuditLog> ContactAuditLogs => Set<ContactAuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

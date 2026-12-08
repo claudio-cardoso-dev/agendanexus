@@ -1,4 +1,5 @@
 using AgendaNexus.Application.DTOs;
+using AgendaNexus.Application.Interfaces;
 using AgendaNexus.Domain.Entities;
 using AgendaNexus.Domain.Interfaces;
 using AutoMapper;
@@ -9,11 +10,16 @@ namespace AgendaNexus.Application.Features.Contacts.Commands.CreateContact;
 public sealed class CreateContactCommandHandler : IRequestHandler<CreateContactCommand, ContactResponse>
 {
     private readonly IContactWriteRepository _writeRepository;
+    private readonly IContactEventPublisher _eventPublisher;
     private readonly IMapper _mapper;
 
-    public CreateContactCommandHandler(IContactWriteRepository writeRepository, IMapper mapper)
+    public CreateContactCommandHandler(
+        IContactWriteRepository writeRepository,
+        IContactEventPublisher eventPublisher,
+        IMapper mapper)
     {
         _writeRepository = writeRepository;
+        _eventPublisher = eventPublisher;
         _mapper = mapper;
     }
 
@@ -23,6 +29,17 @@ public sealed class CreateContactCommandHandler : IRequestHandler<CreateContactC
 
         await _writeRepository.AddAsync(contact, cancellationToken);
         await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        await _eventPublisher.PublishAsync(
+            new ContactIntegrationEvent(
+                Guid.NewGuid(),
+                contact.Id,
+                "ContactCreated",
+                contact.Name,
+                contact.Email,
+                contact.Phone,
+                DateTime.UtcNow),
+            cancellationToken);
 
         return _mapper.Map<ContactResponse>(contact);
     }

@@ -1,3 +1,5 @@
+using AgendaNexus.Application.DTOs;
+using AgendaNexus.Application.Interfaces;
 using AgendaNexus.Domain.Entities;
 using AgendaNexus.Domain.Exceptions;
 using AgendaNexus.Domain.Interfaces;
@@ -12,10 +14,14 @@ public sealed record DeleteContactCommand(Guid Id) : IRequest;
 public sealed class ActivateContactCommandHandler : IRequestHandler<ActivateContactCommand>
 {
     private readonly IContactWriteRepository _writeRepository;
+    private readonly IContactEventPublisher _eventPublisher;
 
-    public ActivateContactCommandHandler(IContactWriteRepository writeRepository)
+    public ActivateContactCommandHandler(
+        IContactWriteRepository writeRepository,
+        IContactEventPublisher eventPublisher)
     {
         _writeRepository = writeRepository;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task Handle(ActivateContactCommand request, CancellationToken cancellationToken)
@@ -26,16 +32,26 @@ public sealed class ActivateContactCommandHandler : IRequestHandler<ActivateCont
         contact.Activate();
         _writeRepository.Update(contact);
         await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        await _eventPublisher.PublishAsync(
+            new ContactIntegrationEvent(
+                Guid.NewGuid(), contact.Id, "ContactActivated",
+                contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
+            cancellationToken);
     }
 }
 
 public sealed class DeactivateContactCommandHandler : IRequestHandler<DeactivateContactCommand>
 {
     private readonly IContactWriteRepository _writeRepository;
+    private readonly IContactEventPublisher _eventPublisher;
 
-    public DeactivateContactCommandHandler(IContactWriteRepository writeRepository)
+    public DeactivateContactCommandHandler(
+        IContactWriteRepository writeRepository,
+        IContactEventPublisher eventPublisher)
     {
         _writeRepository = writeRepository;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task Handle(DeactivateContactCommand request, CancellationToken cancellationToken)
@@ -46,16 +62,26 @@ public sealed class DeactivateContactCommandHandler : IRequestHandler<Deactivate
         contact.Deactivate();
         _writeRepository.Update(contact);
         await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        await _eventPublisher.PublishAsync(
+            new ContactIntegrationEvent(
+                Guid.NewGuid(), contact.Id, "ContactDeactivated",
+                contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
+            cancellationToken);
     }
 }
 
 public sealed class DeleteContactCommandHandler : IRequestHandler<DeleteContactCommand>
 {
     private readonly IContactWriteRepository _writeRepository;
+    private readonly IContactEventPublisher _eventPublisher;
 
-    public DeleteContactCommandHandler(IContactWriteRepository writeRepository)
+    public DeleteContactCommandHandler(
+        IContactWriteRepository writeRepository,
+        IContactEventPublisher eventPublisher)
     {
         _writeRepository = writeRepository;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task Handle(DeleteContactCommand request, CancellationToken cancellationToken)
@@ -65,5 +91,11 @@ public sealed class DeleteContactCommandHandler : IRequestHandler<DeleteContactC
 
         _writeRepository.Delete(contact);
         await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        await _eventPublisher.PublishAsync(
+            new ContactIntegrationEvent(
+                Guid.NewGuid(), contact.Id, "ContactDeleted",
+                contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
+            cancellationToken);
     }
 }

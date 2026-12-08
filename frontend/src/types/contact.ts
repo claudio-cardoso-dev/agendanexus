@@ -83,3 +83,14 @@ export interface ContactExportParameters {
 export interface BulkOperationResponse {
   affectedCount: number;
 }
+
+export interface ContactAuditLog {
+  id: string;
+  contactId: string;
+  eventType: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  occurredAt: string;
+  processedAt: string;
+}

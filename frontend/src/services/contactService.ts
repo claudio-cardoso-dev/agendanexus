@@ -2,6 +2,7 @@ import { api } from '@/services/api';
 import type {
   BulkOperationResponse,
   Contact,
+  ContactAuditLog,
   ContactExportParameters,
   ContactQueryParameters,
   CreateContactRequest,
@@ -97,6 +98,11 @@ export const contactService = {
 
   async bulkDelete(ids: string[]): Promise<BulkOperationResponse> {
     const { data } = await api.post<BulkOperationResponse>(`${RESOURCE}/bulk/delete`, { ids });
+    return data;
+  },
+
+  async getAuditLogs(limit = 30): Promise<ContactAuditLog[]> {
+    const { data } = await api.get<ContactAuditLog[]>(`${RESOURCE}/audit`, { params: { limit } });
     return data;
   },
 

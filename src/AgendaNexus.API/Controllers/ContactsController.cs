@@ -4,6 +4,7 @@ using AgendaNexus.Application.Features.Contacts.Commands.CreateContact;
 using AgendaNexus.Application.Features.Contacts.Commands.StatusAndDelete;
 using AgendaNexus.Application.Features.Contacts.Commands.UpdateContact;
 using AgendaNexus.Application.Features.Contacts.Queries.ExportContacts;
+using AgendaNexus.Application.Features.Contacts.Queries.GetAuditLogs;
 using AgendaNexus.Application.Features.Contacts.Queries.GetContactById;
 using AgendaNexus.Application.Features.Contacts.Queries.GetContactsPaged;
 using AgendaNexus.Domain.Common;
@@ -183,6 +184,19 @@ public sealed class ContactsController : ControllerBase
     {
         var file = await _sender.Send(new ExportContactsExcelQuery(parameters), cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Lista os eventos recentes de auditoria processados de forma assíncrona via RabbitMQ.
+    /// </summary>
+    [HttpGet("audit")]
+    [ProducesResponseType(typeof(IReadOnlyCollection<ContactAuditLogResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyCollection<ContactAuditLogResponse>>> GetAuditLogs(
+        [FromQuery] int limit = 30,
+        CancellationToken cancellationToken = default)
+    {
+        var logs = await _sender.Send(new GetContactAuditLogsQuery(limit), cancellationToken);
+        return Ok(logs);
     }
 
     /// <summary>

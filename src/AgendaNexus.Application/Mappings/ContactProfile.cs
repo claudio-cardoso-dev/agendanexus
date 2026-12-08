@@ -10,6 +10,7 @@ public sealed class ContactProfile : Profile
     public ContactProfile()
     {
         CreateMap<Contact, ContactResponse>();
+        CreateMap<ContactAuditLog, ContactAuditLogResponse>();
         CreateMap<ContactQueryParameters, ContactFilter>();
         CreateMap(typeof(PagedResult<>), typeof(PagedResult<>));
     }

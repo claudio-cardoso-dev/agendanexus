@@ -1,4 +1,5 @@
 using AgendaNexus.Application.DTOs;
+using AgendaNexus.Application.Interfaces;
 using AgendaNexus.Application.Validators;
 using AgendaNexus.Domain.Entities;
 using AgendaNexus.Domain.Exceptions;
@@ -57,10 +58,14 @@ public sealed class BulkDeleteContactsCommandValidator : AbstractValidator<BulkD
 public sealed class BulkActivateContactsCommandHandler : IRequestHandler<BulkActivateContactsCommand, BulkOperationResponse>
 {
     private readonly IContactWriteRepository _writeRepository;
+    private readonly IContactEventPublisher _eventPublisher;
 
-    public BulkActivateContactsCommandHandler(IContactWriteRepository writeRepository)
+    public BulkActivateContactsCommandHandler(
+        IContactWriteRepository writeRepository,
+        IContactEventPublisher eventPublisher)
     {
         _writeRepository = writeRepository;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task<BulkOperationResponse> Handle(BulkActivateContactsCommand request, CancellationToken cancellationToken)
@@ -74,6 +79,16 @@ public sealed class BulkActivateContactsCommandHandler : IRequestHandler<BulkAct
         }
 
         await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        foreach (var contact in contacts)
+        {
+            await _eventPublisher.PublishAsync(
+                new ContactIntegrationEvent(
+                    Guid.NewGuid(), contact.Id, "ContactActivated",
+                    contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
+                cancellationToken);
+        }
+
         return new BulkOperationResponse(contacts.Count);
     }
 
@@ -95,10 +110,14 @@ public sealed class BulkActivateContactsCommandHandler : IRequestHandler<BulkAct
 public sealed class BulkDeactivateContactsCommandHandler : IRequestHandler<BulkDeactivateContactsCommand, BulkOperationResponse>
 {
     private readonly IContactWriteRepository _writeRepository;
+    private readonly IContactEventPublisher _eventPublisher;
 
-    public BulkDeactivateContactsCommandHandler(IContactWriteRepository writeRepository)
+    public BulkDeactivateContactsCommandHandler(
+        IContactWriteRepository writeRepository,
+        IContactEventPublisher eventPublisher)
     {
         _writeRepository = writeRepository;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task<BulkOperationResponse> Handle(BulkDeactivateContactsCommand request, CancellationToken cancellationToken)
@@ -112,6 +131,16 @@ public sealed class BulkDeactivateContactsCommandHandler : IRequestHandler<BulkD
         }
 
         await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        foreach (var contact in contacts)
+        {
+            await _eventPublisher.PublishAsync(
+                new ContactIntegrationEvent(
+                    Guid.NewGuid(), contact.Id, "ContactDeactivated",
+                    contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
+                cancellationToken);
+        }
+
         return new BulkOperationResponse(contacts.Count);
     }
 }
@@ -119,10 +148,14 @@ public sealed class BulkDeactivateContactsCommandHandler : IRequestHandler<BulkD
 public sealed class BulkDeleteContactsCommandHandler : IRequestHandler<BulkDeleteContactsCommand, BulkOperationResponse>
 {
     private readonly IContactWriteRepository _writeRepository;
+    private readonly IContactEventPublisher _eventPublisher;
 
-    public BulkDeleteContactsCommandHandler(IContactWriteRepository writeRepository)
+    public BulkDeleteContactsCommandHandler(
+        IContactWriteRepository writeRepository,
+        IContactEventPublisher eventPublisher)
     {
         _writeRepository = writeRepository;
+        _eventPublisher = eventPublisher;
     }
 
     public async Task<BulkOperationResponse> Handle(BulkDeleteContactsCommand request, CancellationToken cancellationToken)
@@ -131,6 +164,15 @@ public sealed class BulkDeleteContactsCommandHandler : IRequestHandler<BulkDelet
 
         _writeRepository.DeleteRange(contacts);
         await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        foreach (var contact in contacts)
+        {
+            await _eventPublisher.PublishAsync(
+                new ContactIntegrationEvent(
+                    Guid.NewGuid(), contact.Id, "ContactDeleted",
+                    contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
+                cancellationToken);
+        }
 
         return new BulkOperationResponse(contacts.Count);
     }

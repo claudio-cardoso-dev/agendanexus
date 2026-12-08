@@ -6,6 +6,7 @@ import Toast from 'primevue/toast';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import AuthView from '@/components/AuthView.vue';
+import AuditLogsModal from '@/components/AuditLogsModal.vue';
 import ContactModal from '@/components/ContactModal.vue';
 import ContactTable, { type StatusFilterValue } from '@/components/ContactTable.vue';
 import { authService } from '@/services/authService';
@@ -14,6 +15,7 @@ import { contactService } from '@/services/contactService';
 import type { LoginPayload, RegisterPayload, UserProfile } from '@/types/auth';
 import type {
   Contact,
+  ContactAuditLog,
   ContactFormErrors,
   ContactFormPayload,
   ContactSortField,
@@ -48,6 +50,10 @@ const sortDescending = ref(false);
 const modalVisible = ref(false);
 const selectedContact = ref<Contact | null>(null);
 const modalServerErrors = ref<ContactFormErrors>({});
+
+const auditModalVisible = ref(false);
+const auditLogs = ref<ContactAuditLog[]>([]);
+const auditLoading = ref(false);
 
 const activeInPageCount = computed(() => contacts.value.filter((c) => c.isActive).length);
 
@@ -493,6 +499,28 @@ async function handleRegister(payload: RegisterPayload) {
   }
 }
 
+async function fetchAuditLogs() {
+  auditLoading.value = true;
+  try {
+    auditLogs.value = await contactService.getAuditLogs(30);
+  } catch (error) {
+    const parsed = parseApiError(error);
+    toast.add({
+      severity: 'error',
+      summary: parsed.summary,
+      detail: parsed.detail,
+      life: 4000
+    });
+  } finally {
+    auditLoading.value = false;
+  }
+}
+
+function openAuditModal() {
+  auditModalVisible.value = true;
+  void fetchAuditLogs();
+}
+
 function handleLogout() {
   authStorage.clear();
   currentUser.value = null;
@@ -559,6 +587,16 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="user-pill">
+            <Button
+              v-tooltip.bottom="'Trilha de auditoria (RabbitMQ)'"
+              icon="pi pi-history"
+              label="Auditoria"
+              severity="contrast"
+              text
+              size="small"
+              class="header-action-btn"
+              @click="openAuditModal"
+            />
             <div class="user-meta">
               <span class="user-name">{{ currentUser?.name }}</span>
               <span class="user-email">{{ currentUser?.email }}</span>
@@ -618,6 +656,14 @@ onBeforeUnmount(() => {
       :server-errors="modalServerErrors"
       @update:visible="handleModalVisibility"
       @submit="handleFormSubmit"
+    />
+
+    <AuditLogsModal
+      :visible="auditModalVisible"
+      :logs="auditLogs"
+      :loading="auditLoading"
+      @update:visible="auditModalVisible = $event"
+      @refresh="fetchAuditLogs"
     />
   </div>
 </template>
@@ -715,7 +761,8 @@ onBeforeUnmount(() => {
   color: rgba(226, 232, 240, 0.82);
 }
 
-.logout-btn {
+.logout-btn,
+.header-action-btn {
   color: #ffffff !important;
 }
 
