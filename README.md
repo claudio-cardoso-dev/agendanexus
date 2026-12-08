@@ -52,7 +52,7 @@ AgendaNexus/
 │   ├── AgendaNexus.Infrastructure/     # AgendaNexusDbContext, ContactConfiguration, Migrations, EF Core e Dapper
 │   └── AgendaNexus.API/                # ContactsController, Swagger (OpenAPI), CORS e GlobalExceptionMiddleware
 ├── tests/
-│   └── AgendaNexus.Tests/              # 82 testes unitários (xUnit, Moq e FluentAssertions)
+│   └── AgendaNexus.Tests/              # 88 testes unitários (xUnit, Moq e FluentAssertions)
 └── frontend/                           # SPA Vue 3 + Vite + TypeScript + Axios + PrimeVue
     ├── Dockerfile                      # Build multi-stage Node 22 -> Nginx 1.27 Alpine
     ├── nginx.conf                      # Configuração SPA com Gzip, cache de assets e headers de segurança
@@ -129,6 +129,8 @@ URL padrão via Docker: `http://localhost:5000` (Swagger UI em `http://localhost
 | `PATCH` | `/api/contacts/{id}/activate` | Ativa um contato (`IsActive = true`) | `204`, `404` |
 | `PATCH` | `/api/contacts/{id}/deactivate` | Desativa um contato (`IsActive = false`) | `204`, `404` |
 | `DELETE` | `/api/contacts/{id}` | Remove um contato permanentemente | `204`, `404` |
+| `GET` | `/api/contacts/export/csv` | Exporta contatos filtrados em CSV (UTF-8 com BOM) | `200`, `400` |
+| `GET` | `/api/contacts/export/excel` | Exporta contatos filtrados em planilha Excel (`.xlsx`) | `200`, `400` |
 
 ### Exemplo de Requisição (`POST /api/contacts`)
 
@@ -224,7 +226,7 @@ APPLY_MIGRATIONS_ON_STARTUP=true
 
 ### Testes Unitários do Backend (.NET 8 — xUnit + Moq + FluentAssertions)
 
-A suíte [AgendaNexus.Tests](tests/AgendaNexus.Tests/AgendaNexus.Tests.csproj) contém **82 testes unitários** cobrindo:
+A suíte [AgendaNexus.Tests](tests/AgendaNexus.Tests/AgendaNexus.Tests.csproj) contém **88 testes unitários** cobrindo:
 - **Domain** (`ContactTests`): normalização de nome/e-mail/telefone BR, `Update`, `Activate`, `Deactivate` e `DomainException`.
 - **Application / Services** (`ContactServiceTests`): todos os 7 métodos do `ContactService` (`GetPagedAsync`, `GetByIdAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`, `DeactivateAsync`, `DeleteAsync`) — cenários de sucesso, erros de validação, duplicidade de e-mail/telefone, contato não encontrado e validação do mapeamento do `AutoMapper`.
 - **Application / Validators** (`ContactValidatorsTests`): `CreateContactRequestValidator`, `UpdateContactRequestValidator` (com exclusão do próprio `Id`) e `ContactQueryParametersValidator`.

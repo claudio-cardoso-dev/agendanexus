@@ -6,9 +6,11 @@ import DataTable, { type DataTablePageEvent, type DataTableSortEvent } from 'pri
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
+import Menu from 'primevue/menu';
+import type { MenuItem } from 'primevue/menuitem';
 import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
-import type { Contact, ContactSortField } from '@/types/contact';
+import type { Contact, ContactSortField, ExportFormat } from '@/types/contact';
 import { applyBrazilianPhoneMask, formatDateTimePtBr } from '@/utils/phoneMask';
 
 export type StatusFilterValue = 'all' | 'active' | 'inactive';
@@ -24,6 +26,7 @@ interface Props {
   sortBy: ContactSortField;
   sortDescending: boolean;
   actionLoadingId: string | null;
+  exporting: boolean;
 }
 
 const props = defineProps<Props>();
@@ -38,7 +41,27 @@ const emit = defineEmits<{
   (e: 'toggle-status', contact: Contact): void;
   (e: 'delete', contact: Contact): void;
   (e: 'refresh'): void;
+  (e: 'export', format: ExportFormat): void;
 }>();
+
+const exportMenuRef = ref<InstanceType<typeof Menu> | null>(null);
+
+const exportMenuItems: MenuItem[] = [
+  {
+    label: 'Exportar CSV (.csv)',
+    icon: 'pi pi-file',
+    command: () => emit('export', 'csv')
+  },
+  {
+    label: 'Exportar Excel (.xlsx)',
+    icon: 'pi pi-file-excel',
+    command: () => emit('export', 'excel')
+  }
+];
+
+function toggleExportMenu(event: Event) {
+  exportMenuRef.value?.toggle(event);
+}
 
 const statusOptions: Array<{ label: string; value: StatusFilterValue }> = [
   { label: 'Todos', value: 'all' },
@@ -155,6 +178,23 @@ function getInitials(name: string): string {
       </div>
 
       <div class="toolbar-actions">
+        <Button
+          icon="pi pi-download"
+          label="Exportar"
+          severity="secondary"
+          outlined
+          aria-haspopup="true"
+          aria-controls="export_contacts_menu"
+          :loading="exporting"
+          :disabled="loading || totalRecords === 0"
+          @click="toggleExportMenu"
+        />
+        <Menu
+          id="export_contacts_menu"
+          ref="exportMenuRef"
+          :model="exportMenuItems"
+          :popup="true"
+        />
         <Button
           icon="pi pi-refresh"
           label="Atualizar"

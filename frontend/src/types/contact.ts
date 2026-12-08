@@ -65,3 +65,12 @@ export interface ContactFormPayload {
   phone: string;
   isActive: boolean;
 }
+
+export type ExportFormat = 'csv' | 'excel';
+
+export interface ContactExportParameters {
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: ContactSortField;
+  sortDescending?: boolean;
+}

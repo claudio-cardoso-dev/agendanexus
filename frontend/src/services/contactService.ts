@@ -1,13 +1,34 @@
 import { api } from '@/services/api';
 import type {
   Contact,
+  ContactExportParameters,
   ContactQueryParameters,
   CreateContactRequest,
+  ExportFormat,
   PagedResult,
   UpdateContactRequest
 } from '@/types/contact';
 
 const RESOURCE = '/contacts';
+
+function extractFileNameFromHeader(
+  contentDisposition: string | undefined,
+  fallbackFileName: string
+): string {
+  if (!contentDisposition) return fallbackFileName;
+
+  const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;\n]+)/i);
+  if (utf8Match?.[1]) {
+    return decodeURIComponent(utf8Match[1].replace(/["']/g, ''));
+  }
+
+  const asciiMatch = contentDisposition.match(/filename=([^;\n]+)/i);
+  if (asciiMatch?.[1]) {
+    return asciiMatch[1].trim().replace(/["']/g, '');
+  }
+
+  return fallbackFileName;
+}
 
 export const contactService = {
   async getPaged(params: ContactQueryParameters): Promise<PagedResult<Contact>> {
@@ -61,5 +82,44 @@ export const contactService = {
 
   async remove(id: string): Promise<void> {
     await api.delete(`${RESOURCE}/${id}`);
+  },
+
+  async exportContacts(
+    format: ExportFormat,
+    params: ContactExportParameters
+  ): Promise<{ blob: Blob; fileName: string }> {
+    const query: Record<string, string | boolean> = {};
+
+    if (params.search && params.search.trim().length > 0) {
+      query.search = params.search.trim();
+    }
+
+    if (params.isActive !== undefined && params.isActive !== null) {
+      query.isActive = params.isActive;
+    }
+
+    if (params.sortBy) {
+      query.sortBy = params.sortBy;
+    }
+
+    if (params.sortDescending !== undefined) {
+      query.sortDescending = params.sortDescending;
+    }
+
+    const endpoint = format === 'csv' ? `${RESOURCE}/export/csv` : `${RESOURCE}/export/excel`;
+    const fallbackFileName = format === 'csv' ? 'contatos.csv' : 'contatos.xlsx';
+
+    const response = await api.get<Blob>(endpoint, {
+      params: query,
+      responseType: 'blob'
+    });
+
+    const contentDisposition = response.headers['content-disposition'] as string | undefined;
+    const fileName = extractFileNameFromHeader(contentDisposition, fallbackFileName);
+
+    return {
+      blob: response.data,
+      fileName
+    };
   }
 };

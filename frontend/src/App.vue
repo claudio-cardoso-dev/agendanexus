@@ -11,7 +11,8 @@ import type {
   Contact,
   ContactFormErrors,
   ContactFormPayload,
-  ContactSortField
+  ContactSortField,
+  ExportFormat
 } from '@/types/contact';
 import { parseApiError } from '@/utils/validators';
 
@@ -22,6 +23,7 @@ const contacts = ref<Contact[]>([]);
 const totalRecords = ref(0);
 const loading = ref(false);
 const saving = ref(false);
+const exporting = ref(false);
 const actionLoadingId = ref<string | null>(null);
 
 const pageNumber = ref(1);
@@ -246,6 +248,44 @@ function handleDeleteContact(contact: Contact) {
   });
 }
 
+async function handleExport(format: ExportFormat) {
+  exporting.value = true;
+  try {
+    const { blob, fileName } = await contactService.exportContacts(format, {
+      search: search.value,
+      isActive: resolveIsActiveFilter(statusFilter.value),
+      sortBy: sortBy.value,
+      sortDescending: sortDescending.value
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    toast.add({
+      severity: 'success',
+      summary: 'Exportação concluída',
+      detail: `Arquivo "${fileName}" gerado com sucesso.`,
+      life: 3500
+    });
+  } catch (error) {
+    const parsed = parseApiError(error);
+    toast.add({
+      severity: 'error',
+      summary: parsed.summary,
+      detail: parsed.detail,
+      life: 5000
+    });
+  } finally {
+    exporting.value = false;
+  }
+}
+
 onMounted(() => {
   void fetchContacts();
 });
@@ -293,6 +333,7 @@ onMounted(() => {
         :sort-by="sortBy"
         :sort-descending="sortDescending"
         :action-loading-id="actionLoadingId"
+        :exporting="exporting"
         @update:search="handleSearchUpdate"
         @update:status-filter="handleStatusFilterUpdate"
         @page-change="handlePageChange"
@@ -302,6 +343,7 @@ onMounted(() => {
         @toggle-status="handleToggleStatus"
         @delete="handleDeleteContact"
         @refresh="fetchContacts"
+        @export="handleExport"
       />
     </main>
 
