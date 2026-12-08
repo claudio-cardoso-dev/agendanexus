@@ -8,11 +8,13 @@ using AgendaNexus.Application.Features.Contacts.Queries.GetContactById;
 using AgendaNexus.Application.Features.Contacts.Queries.GetContactsPaged;
 using AgendaNexus.Domain.Common;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AgendaNexus.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/contacts")]
 [Produces("application/json")]
 public sealed class ContactsController : ControllerBase

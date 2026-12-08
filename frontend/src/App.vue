@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import Button from 'primevue/button';
 import ConfirmDialog from 'primevue/confirmdialog';
 import Toast from 'primevue/toast';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
+import AuthView from '@/components/AuthView.vue';
 import ContactModal from '@/components/ContactModal.vue';
 import ContactTable, { type StatusFilterValue } from '@/components/ContactTable.vue';
+import { authService } from '@/services/authService';
+import { authStorage, UNAUTHORIZED_EVENT } from '@/services/authStorage';
 import { contactService } from '@/services/contactService';
+import type { LoginPayload, RegisterPayload, UserProfile } from '@/types/auth';
 import type {
   Contact,
   ContactFormErrors,
@@ -18,6 +23,11 @@ import { parseApiError } from '@/utils/validators';
 
 const toast = useToast();
 const confirm = useConfirm();
+
+const currentUser = ref<UserProfile | null>(authStorage.getUser());
+const authLoading = ref(false);
+const authError = ref<string | null>(null);
+const isAuthenticated = computed(() => currentUser.value !== null);
 
 const contacts = ref<Contact[]>([]);
 const totalRecords = ref(0);
@@ -419,8 +429,95 @@ async function handleExport(format: ExportFormat) {
   }
 }
 
+function handleSessionExpired() {
+  if (!currentUser.value) return;
+
+  currentUser.value = null;
+  contacts.value = [];
+  totalRecords.value = 0;
+  selectedContacts.value = [];
+
+  toast.add({
+    severity: 'warn',
+    summary: 'Sessão expirada',
+    detail: 'Faça login novamente para continuar acessando a agenda.',
+    life: 4500
+  });
+}
+
+async function handleLogin(payload: LoginPayload) {
+  authLoading.value = true;
+  authError.value = null;
+  try {
+    const auth = await authService.login(payload);
+    authStorage.save(auth);
+    currentUser.value = auth.user;
+
+    toast.add({
+      severity: 'success',
+      summary: `Bem-vindo, ${auth.user.name}!`,
+      detail: 'Autenticação realizada com sucesso.',
+      life: 3000
+    });
+
+    await fetchContacts();
+  } catch (error) {
+    const parsed = parseApiError(error);
+    authError.value = parsed.detail;
+  } finally {
+    authLoading.value = false;
+  }
+}
+
+async function handleRegister(payload: RegisterPayload) {
+  authLoading.value = true;
+  authError.value = null;
+  try {
+    const auth = await authService.register(payload);
+    authStorage.save(auth);
+    currentUser.value = auth.user;
+
+    toast.add({
+      severity: 'success',
+      summary: 'Conta criada',
+      detail: `Bem-vindo à Agenda Nexus, ${auth.user.name}!`,
+      life: 3500
+    });
+
+    await fetchContacts();
+  } catch (error) {
+    const parsed = parseApiError(error);
+    authError.value = parsed.fieldErrors.email || parsed.fieldErrors.name || parsed.detail;
+  } finally {
+    authLoading.value = false;
+  }
+}
+
+function handleLogout() {
+  authStorage.clear();
+  currentUser.value = null;
+  contacts.value = [];
+  totalRecords.value = 0;
+  selectedContacts.value = [];
+  modalVisible.value = false;
+
+  toast.add({
+    severity: 'info',
+    summary: 'Sessão encerrada',
+    detail: 'Você saiu da sua conta com segurança.',
+    life: 3000
+  });
+}
+
 onMounted(() => {
-  void fetchContacts();
+  window.addEventListener(UNAUTHORIZED_EVENT, handleSessionExpired);
+  if (isAuthenticated.value) {
+    void fetchContacts();
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener(UNAUTHORIZED_EVENT, handleSessionExpired);
 });
 </script>
 
@@ -428,7 +525,15 @@ onMounted(() => {
   <Toast position="top-right" />
   <ConfirmDialog />
 
-  <div class="app-shell">
+  <AuthView
+    v-if="!isAuthenticated"
+    :loading="authLoading"
+    :error-message="authError"
+    @login="handleLogin"
+    @register="handleRegister"
+  />
+
+  <div v-else class="app-shell">
     <header class="app-header">
       <div class="header-inner">
         <div class="brand">
@@ -441,14 +546,34 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="header-stats">
-          <div class="stat-pill">
-            <span class="stat-label">Total encontrado</span>
-            <strong class="stat-value">{{ totalRecords }}</strong>
+        <div class="header-right">
+          <div class="header-stats">
+            <div class="stat-pill">
+              <span class="stat-label">Total encontrado</span>
+              <strong class="stat-value">{{ totalRecords }}</strong>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-label">Ativos na página</span>
+              <strong class="stat-value stat-active">{{ activeInPageCount }}</strong>
+            </div>
           </div>
-          <div class="stat-pill">
-            <span class="stat-label">Ativos na página</span>
-            <strong class="stat-value stat-active">{{ activeInPageCount }}</strong>
+
+          <div class="user-pill">
+            <div class="user-meta">
+              <span class="user-name">{{ currentUser?.name }}</span>
+              <span class="user-email">{{ currentUser?.email }}</span>
+            </div>
+            <Button
+              v-tooltip.bottom="'Sair da conta'"
+              icon="pi pi-sign-out"
+              severity="contrast"
+              text
+              rounded
+              size="small"
+              class="logout-btn"
+              aria-label="Sair da conta"
+              @click="handleLogout"
+            />
           </div>
         </div>
       </div>
@@ -551,9 +676,47 @@ onMounted(() => {
   color: rgba(226, 232, 240, 0.88);
 }
 
+.header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .header-stats {
   display: flex;
   gap: 0.75rem;
+}
+
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  padding: 0.5rem 0.75rem 0.5rem 0.9rem;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.user-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.user-email {
+  font-size: 0.74rem;
+  color: rgba(226, 232, 240, 0.82);
+}
+
+.logout-btn {
+  color: #ffffff !important;
 }
 
 .stat-pill {

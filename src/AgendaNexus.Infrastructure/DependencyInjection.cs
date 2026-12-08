@@ -3,6 +3,7 @@ using AgendaNexus.Domain.Interfaces;
 using AgendaNexus.Infrastructure.Exports;
 using AgendaNexus.Infrastructure.Persistence;
 using AgendaNexus.Infrastructure.Repositories;
+using AgendaNexus.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,10 +25,15 @@ public static class DependencyInjection
                 connectionString,
                 npgsql => npgsql.MigrationsAssembly(typeof(AgendaNexusDbContext).Assembly.FullName)));
 
+        services.Configure<JwtSettings>(configuration.GetSection(JwtSettings.SectionName));
+
         services.AddSingleton<IDbConnectionFactory>(_ => new NpgsqlConnectionFactory(connectionString));
         services.AddSingleton<IContactExporter, ContactExporter>();
+        services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
         services.AddScoped<IContactWriteRepository, ContactWriteRepository>();
         services.AddScoped<IContactReadRepository, ContactReadRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
 
         return services;
     }

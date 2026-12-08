@@ -132,6 +132,15 @@ public sealed class GlobalExceptionMiddleware
                 return (status, problem);
             }
 
+            case UnauthorizedException unauthorizedException:
+                return (StatusCodes.Status401Unauthorized, new ProblemDetails
+                {
+                    Status = StatusCodes.Status401Unauthorized,
+                    Title = "Não autorizado.",
+                    Detail = unauthorizedException.Message,
+                    Type = "https://tools.ietf.org/html/rfc9110#section-15.5.2"
+                });
+
             case NotFoundException notFoundException:
                 return (StatusCodes.Status404NotFound, new ProblemDetails
                 {

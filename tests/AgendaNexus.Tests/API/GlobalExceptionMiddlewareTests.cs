@@ -70,6 +70,15 @@ public sealed class GlobalExceptionMiddlewareTests
     }
 
     [Fact]
+    public async Task ShouldReturn401Unauthorized_ForUnauthorizedException()
+    {
+        var (statusCode, body) = await InvokeMiddlewareAsync(new UnauthorizedException("E-mail ou senha inválidos."));
+
+        statusCode.Should().Be(StatusCodes.Status401Unauthorized);
+        body.RootElement.GetProperty("title").GetString().Should().Be("Não autorizado.");
+    }
+
+    [Fact]
     public async Task ShouldReturn404NotFound_ForNotFoundException()
     {
         var (statusCode, body) = await InvokeMiddlewareAsync(new NotFoundException("Contact", Guid.NewGuid()));
