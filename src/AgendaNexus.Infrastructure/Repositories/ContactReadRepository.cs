@@ -43,38 +43,7 @@ public sealed partial class ContactReadRepository : IContactReadRepository
 
     public async Task<PagedResult<Contact>> GetPagedAsync(ContactFilter filter, CancellationToken cancellationToken = default)
     {
-        var whereClauses = new List<string>();
-        var parameters = new DynamicParameters();
-
-        if (filter.IsActive.HasValue)
-        {
-            whereClauses.Add("is_active = @IsActive");
-            parameters.Add("IsActive", filter.IsActive.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(filter.Search))
-        {
-            var trimmedSearch = filter.Search.Trim();
-            parameters.Add("Search", $"%{trimmedSearch}%");
-
-            var phoneDigits = ExtractPhoneSearchDigits(trimmedSearch);
-            if (!string.IsNullOrEmpty(phoneDigits))
-            {
-                parameters.Add("PhoneSearch", $"%{phoneDigits}%");
-                whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @PhoneSearch)");
-            }
-            else
-            {
-                whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @Search)");
-            }
-        }
-
-        var whereSql = whereClauses.Count > 0
-            ? $"WHERE {string.Join(" AND ", whereClauses)}"
-            : string.Empty;
-
-        var orderByColumn = ResolveOrderByColumn(filter.SortBy);
-        var sortDirection = filter.SortDescending ? "DESC" : "ASC";
+        var (whereSql, parameters, orderByColumn, sortDirection) = BuildQueryComponents(filter);
 
         var offset = (filter.PageNumber - 1) * filter.PageSize;
         parameters.Add("PageSize", filter.PageSize);
@@ -111,6 +80,69 @@ public sealed partial class ContactReadRepository : IContactReadRepository
             PageSize = filter.PageSize,
             TotalCount = totalCount
         };
+    }
+
+    public async Task<IReadOnlyCollection<Contact>> GetAllAsync(ContactFilter filter, CancellationToken cancellationToken = default)
+    {
+        var (whereSql, parameters, orderByColumn, sortDirection) = BuildQueryComponents(filter);
+
+        var sql = $"""
+            SELECT
+                id          AS Id,
+                name        AS Name,
+                email       AS Email,
+                phone       AS Phone,
+                created_at  AS CreatedAt,
+                updated_at  AS UpdatedAt,
+                is_active   AS IsActive
+            FROM contacts
+            {whereSql}
+            ORDER BY {orderByColumn} {sortDirection}, id ASC;
+            """;
+
+        using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
+        var command = new CommandDefinition(sql, parameters, cancellationToken: cancellationToken);
+
+        return (await connection.QueryAsync<Contact>(command)).AsList();
+    }
+
+    private static (string WhereSql, DynamicParameters Parameters, string OrderByColumn, string SortDirection) BuildQueryComponents(
+        ContactFilter filter)
+    {
+        var whereClauses = new List<string>();
+        var parameters = new DynamicParameters();
+
+        if (filter.IsActive.HasValue)
+        {
+            whereClauses.Add("is_active = @IsActive");
+            parameters.Add("IsActive", filter.IsActive.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var trimmedSearch = filter.Search.Trim();
+            parameters.Add("Search", $"%{trimmedSearch}%");
+
+            var phoneDigits = ExtractPhoneSearchDigits(trimmedSearch);
+            if (!string.IsNullOrEmpty(phoneDigits))
+            {
+                parameters.Add("PhoneSearch", $"%{phoneDigits}%");
+                whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @PhoneSearch)");
+            }
+            else
+            {
+                whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @Search)");
+            }
+        }
+
+        var whereSql = whereClauses.Count > 0
+            ? $"WHERE {string.Join(" AND ", whereClauses)}"
+            : string.Empty;
+
+        var orderByColumn = ResolveOrderByColumn(filter.SortBy);
+        var sortDirection = filter.SortDescending ? "DESC" : "ASC";
+
+        return (whereSql, parameters, orderByColumn, sortDirection);
     }
 
     public async Task<bool> ExistsByEmailAsync(

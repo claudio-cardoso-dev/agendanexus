@@ -1,4 +1,5 @@
 using AgendaNexus.Application.DTOs;
+using AgendaNexus.Application.Interfaces;
 using AgendaNexus.Application.Mappings;
 using AgendaNexus.Application.Services;
 using AgendaNexus.Application.Validators;
@@ -6,6 +7,7 @@ using AgendaNexus.Domain.Common;
 using AgendaNexus.Domain.Entities;
 using AgendaNexus.Domain.Exceptions;
 using AgendaNexus.Domain.Interfaces;
+using AgendaNexus.Infrastructure.Exports;
 using AutoMapper;
 using FluentAssertions;
 using FluentValidation;
@@ -17,6 +19,7 @@ public sealed class ContactServiceTests
 {
     private readonly Mock<IContactWriteRepository> _writeRepositoryMock = new();
     private readonly Mock<IContactReadRepository> _readRepositoryMock = new();
+    private readonly IContactExporter _exporter = new ContactExporter();
     private readonly IMapper _mapper;
     private readonly ContactService _service;
 
@@ -29,6 +32,7 @@ public sealed class ContactServiceTests
         _service = new ContactService(
             _writeRepositoryMock.Object,
             _readRepositoryMock.Object,
+            _exporter,
             _mapper,
             new CreateContactRequestValidator(_readRepositoryMock.Object),
             new UpdateContactRequestValidator(_readRepositoryMock.Object),
@@ -384,5 +388,56 @@ public sealed class ContactServiceTests
         await act.Should().ThrowAsync<NotFoundException>();
         _writeRepositoryMock.Verify(r => r.Delete(It.IsAny<Contact>()), Times.Never);
         _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // --- ExportToCsvAsync & ExportToExcelAsync ---
+
+    [Fact]
+    public async Task ExportToCsvAsync_ShouldQueryAllFilteredContactsAndReturnCsvFile()
+    {
+        var contacts = new List<Contact>
+        {
+            new("Maria Silva", "maria@example.com", "11987654321")
+        };
+
+        _readRepositoryMock
+            .Setup(r => r.GetAllAsync(It.IsAny<ContactFilter>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(contacts);
+
+        var file = await _service.ExportToCsvAsync(new ContactQueryParameters { Search = "Maria" });
+
+        file.ContentType.Should().Be("text/csv; charset=utf-8");
+        file.FileName.Should().EndWith(".csv");
+        file.Content.Should().NotBeEmpty();
+        _readRepositoryMock.Verify(r => r.GetAllAsync(It.IsAny<ContactFilter>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportToExcelAsync_ShouldQueryAllFilteredContactsAndReturnXlsxFile()
+    {
+        var contacts = new List<Contact>
+        {
+            new("João Pereira", "joao@example.com", "2134567890")
+        };
+
+        _readRepositoryMock
+            .Setup(r => r.GetAllAsync(It.IsAny<ContactFilter>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(contacts);
+
+        var file = await _service.ExportToExcelAsync(new ContactQueryParameters { IsActive = true });
+
+        file.ContentType.Should().Be("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        file.FileName.Should().EndWith(".xlsx");
+        file.Content.Should().NotBeEmpty();
+        _readRepositoryMock.Verify(r => r.GetAllAsync(It.IsAny<ContactFilter>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportToCsvAsync_ShouldThrowValidationException_WhenSortByIsInvalid()
+    {
+        var act = () => _service.ExportToCsvAsync(new ContactQueryParameters { SortBy = "invalid" });
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _readRepositoryMock.Verify(r => r.GetAllAsync(It.IsAny<ContactFilter>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

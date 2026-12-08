@@ -100,6 +100,36 @@ public sealed class ContactsController : ControllerBase
     }
 
     /// <summary>
+    /// Exporta os contatos filtrados em formato CSV (UTF-8 com BOM, compatível com Excel).
+    /// </summary>
+    [HttpGet("export/csv")]
+    [Produces("text/csv")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ExportCsv(
+        [FromQuery] ContactQueryParameters parameters,
+        CancellationToken cancellationToken)
+    {
+        var file = await _contactService.ExportToCsvAsync(parameters, cancellationToken);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Exporta os contatos filtrados em planilha Excel (.xlsx).
+    /// </summary>
+    [HttpGet("export/excel")]
+    [Produces("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ExportExcel(
+        [FromQuery] ContactQueryParameters parameters,
+        CancellationToken cancellationToken)
+    {
+        var file = await _contactService.ExportToExcelAsync(parameters, cancellationToken);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
     /// Remove um contato existente do banco de dados (escrita via EF Core).
     /// </summary>
     [HttpDelete("{id:guid}")]

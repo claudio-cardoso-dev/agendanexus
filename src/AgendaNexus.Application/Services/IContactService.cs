@@ -12,4 +12,6 @@ public interface IContactService
     Task ActivateAsync(Guid id, CancellationToken cancellationToken = default);
     Task DeactivateAsync(Guid id, CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<ExportFileResult> ExportToCsvAsync(ContactQueryParameters parameters, CancellationToken cancellationToken = default);
+    Task<ExportFileResult> ExportToExcelAsync(ContactQueryParameters parameters, CancellationToken cancellationToken = default);
 }

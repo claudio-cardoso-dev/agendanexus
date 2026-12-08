@@ -1,4 +1,6 @@
+using AgendaNexus.Application.Interfaces;
 using AgendaNexus.Domain.Interfaces;
+using AgendaNexus.Infrastructure.Exports;
 using AgendaNexus.Infrastructure.Persistence;
 using AgendaNexus.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +25,7 @@ public static class DependencyInjection
                 npgsql => npgsql.MigrationsAssembly(typeof(AgendaNexusDbContext).Assembly.FullName)));
 
         services.AddSingleton<IDbConnectionFactory>(_ => new NpgsqlConnectionFactory(connectionString));
+        services.AddSingleton<IContactExporter, ContactExporter>();
         services.AddScoped<IContactWriteRepository, ContactWriteRepository>();
         services.AddScoped<IContactReadRepository, ContactReadRepository>();
 

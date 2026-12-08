@@ -1,4 +1,5 @@
 using AgendaNexus.Application.DTOs;
+using AgendaNexus.Application.Interfaces;
 using AgendaNexus.Application.Validators;
 using AgendaNexus.Domain.Common;
 using AgendaNexus.Domain.Entities;
@@ -13,6 +14,7 @@ public sealed class ContactService : IContactService
 {
     private readonly IContactWriteRepository _writeRepository;
     private readonly IContactReadRepository _readRepository;
+    private readonly IContactExporter _exporter;
     private readonly IMapper _mapper;
     private readonly IValidator<CreateContactRequest> _createValidator;
     private readonly IValidator<UpdateContactRequest> _updateValidator;
@@ -21,6 +23,7 @@ public sealed class ContactService : IContactService
     public ContactService(
         IContactWriteRepository writeRepository,
         IContactReadRepository readRepository,
+        IContactExporter exporter,
         IMapper mapper,
         IValidator<CreateContactRequest> createValidator,
         IValidator<UpdateContactRequest> updateValidator,
@@ -28,6 +31,7 @@ public sealed class ContactService : IContactService
     {
         _writeRepository = writeRepository;
         _readRepository = readRepository;
+        _exporter = exporter;
         _mapper = mapper;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
@@ -120,5 +124,29 @@ public sealed class ContactService : IContactService
 
         _writeRepository.Delete(contact);
         await _writeRepository.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<ExportFileResult> ExportToCsvAsync(
+        ContactQueryParameters parameters,
+        CancellationToken cancellationToken = default)
+    {
+        await _queryValidator.ValidateAndThrowAsync(parameters, cancellationToken);
+
+        var filter = _mapper.Map<ContactFilter>(parameters);
+        var contacts = await _readRepository.GetAllAsync(filter, cancellationToken);
+
+        return _exporter.ExportToCsv(contacts);
+    }
+
+    public async Task<ExportFileResult> ExportToExcelAsync(
+        ContactQueryParameters parameters,
+        CancellationToken cancellationToken = default)
+    {
+        await _queryValidator.ValidateAndThrowAsync(parameters, cancellationToken);
+
+        var filter = _mapper.Map<ContactFilter>(parameters);
+        var contacts = await _readRepository.GetAllAsync(filter, cancellationToken);
+
+        return _exporter.ExportToExcel(contacts);
     }
 }
