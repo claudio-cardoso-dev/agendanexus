@@ -23,24 +23,29 @@ const mode = ref<'login' | 'register'>('login');
 const form = reactive({
   name: '',
   email: '',
-  password: ''
+  password: '',
+  confirmPassword: ''
 });
 
-const errors = reactive<{ name?: string; email?: string; password?: string }>({});
+const errors = reactive<{ name?: string; email?: string; password?: string; confirmPassword?: string }>({});
 
 function switchMode(nextMode: 'login' | 'register') {
   mode.value = nextMode;
+  form.confirmPassword = '';
   errors.name = undefined;
   errors.email = undefined;
   errors.password = undefined;
+  errors.confirmPassword = undefined;
 }
 
 function fillDemoCredentials() {
   mode.value = 'login';
   form.email = 'admin@agendanexus.com';
   form.password = 'Admin@123';
+  form.confirmPassword = '';
   errors.email = undefined;
   errors.password = undefined;
+  errors.confirmPassword = undefined;
 }
 
 function validate(): boolean {
@@ -55,7 +60,19 @@ function validate(): boolean {
     errors.password = undefined;
   }
 
-  return !errors.name && !errors.email && !errors.password;
+  if (mode.value === 'register') {
+    if (!form.confirmPassword) {
+      errors.confirmPassword = 'A confirmação de senha é obrigatória.';
+    } else if (form.confirmPassword !== form.password) {
+      errors.confirmPassword = 'As senhas não coincidem.';
+    } else {
+      errors.confirmPassword = undefined;
+    }
+  } else {
+    errors.confirmPassword = undefined;
+  }
+
+  return !errors.name && !errors.email && !errors.password && !errors.confirmPassword;
 }
 
 function handleSubmit() {
@@ -153,6 +170,21 @@ function handleSubmit() {
             fluid
           />
           <small v-if="errors.password" class="field-error">{{ errors.password }}</small>
+        </div>
+
+        <div v-if="mode === 'register'" class="field">
+          <label for="auth-confirm-password" class="field-label">Confirmar senha</label>
+          <InputText
+            id="auth-confirm-password"
+            v-model="form.confirmPassword"
+            type="password"
+            placeholder="Repita a senha"
+            autocomplete="new-password"
+            :invalid="Boolean(errors.confirmPassword)"
+            :disabled="loading"
+            fluid
+          />
+          <small v-if="errors.confirmPassword" class="field-error">{{ errors.confirmPassword }}</small>
         </div>
 
         <Button

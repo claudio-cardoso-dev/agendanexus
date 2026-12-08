@@ -32,7 +32,26 @@ describe('AuthView.vue', () => {
     });
   });
 
-  it('alterna para modo de cadastro e emite evento register com dados válidos', async () => {
+  it('bloqueia cadastro quando a confirmação de senha não coincide', async () => {
+    const wrapper = mount(AuthView, {
+      props: { loading: false, errorMessage: null },
+      global: createPrimeVueTestOptions()
+    });
+
+    const tabs = wrapper.findAll('.auth-tab');
+    await tabs[1].trigger('click');
+
+    await wrapper.find('#auth-name').setValue('Maria Silva');
+    await wrapper.find('#auth-email').setValue('maria@example.com');
+    await wrapper.find('#auth-password').setValue('Senha@123');
+    await wrapper.find('#auth-confirm-password').setValue('Outra@123');
+    await wrapper.find('form').trigger('submit');
+
+    expect(wrapper.emitted('register')).toBeUndefined();
+    expect(wrapper.text()).toContain('As senhas não coincidem.');
+  });
+
+  it('alterna para modo de cadastro e emite evento register quando senhas coincidem', async () => {
     const wrapper = mount(AuthView, {
       props: { loading: false, errorMessage: null },
       global: createPrimeVueTestOptions()
@@ -44,6 +63,7 @@ describe('AuthView.vue', () => {
     await wrapper.find('#auth-name').setValue('Maria Silva');
     await wrapper.find('#auth-email').setValue('Maria@Example.com');
     await wrapper.find('#auth-password').setValue('Senha@123');
+    await wrapper.find('#auth-confirm-password').setValue('Senha@123');
     await wrapper.find('form').trigger('submit');
 
     expect(wrapper.emitted('register')?.[0]?.[0]).toEqual({

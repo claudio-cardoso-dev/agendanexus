@@ -179,7 +179,7 @@ docker compose down -v     # remove também volumes
 
 ## Como Rodar os Testes
 
-O projeto conta com **119 testes automatizados** (**100** no backend + **19** no frontend):
+O projeto conta com **120 testes automatizados** (**100** no backend + **20** no frontend):
 
 ### Backend (.NET 8 — xUnit + Moq + FluentAssertions)
 
