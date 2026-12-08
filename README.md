@@ -19,7 +19,7 @@ Sistema completo de gerenciamento de contatos (**CRUD**) construído com backend
 4. [Como Subir o Projeto via Docker](#como-subir-o-projeto-via-docker)
 5. [Como Rodar os Testes](#como-rodar-os-testes)
 6. [Desenvolvimento Local (sem Docker para App)](#desenvolvimento-local-sem-docker-para-app)
-7. [Boas Práticas para Deploy na Hostinger](#boas-práticas-para-deploy-na-hostinger)
+7. [Considerações para Produção](#considerações-para-produção)
 
 ---
 
@@ -282,11 +282,8 @@ npm run dev
 
 ---
 
-## Boas Práticas para Deploy na Hostinger
+## Considerações para Produção
 
-- **Backend (.NET 8 + PostgreSQL)**: por utilizar binários ASP.NET Core e PostgreSQL, o deploy deve ser feito em uma **VPS Linux da Hostinger** com Docker e Docker Compose atrás de um proxy reverso **Nginx** com HTTPS (Let's Encrypt). Planos de hospedagem compartilhada tradicionais (PHP/MySQL) não executam .NET nem PostgreSQL.
-- **Segurança em Produção**:
-  - Defina `ASPNETCORE_ENVIRONMENT=Production`, `SWAGGER_ENABLED=false` e uma senha forte para `POSTGRES_PASSWORD` via arquivo `.env` na VPS.
-  - Restrinja `Cors:AllowedOrigins` exclusivamente ao domínio HTTPS do frontend.
-  - Não exponha a porta do PostgreSQL (`5433`) publicamente no firewall (`ufw`); mantenha o banco acessível apenas na rede interna `agendanexus-network`.
-- **Frontend (Vue 3)**: pode subir junto na VPS pelo próprio `docker-compose.yml` (definindo `VITE_API_BASE_URL=https://api.seudominio.com/api`) ou ser publicado como site estático (`frontend/dist`) em hospedagem compartilhada da Hostinger.
+- Defina `ASPNETCORE_ENVIRONMENT=Production`, `SWAGGER_ENABLED=false` e credenciais fortes para o PostgreSQL via arquivo `.env` ou gerenciador de segredos.
+- Restrinja `Cors:AllowedOrigins` exclusivamente ao domínio HTTPS do frontend.
+- Mantenha o banco PostgreSQL acessível apenas na rede interna de containers, expondo somente o proxy reverso com HTTPS (TLS).
