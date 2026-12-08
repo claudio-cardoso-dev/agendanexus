@@ -2,6 +2,8 @@ using System.Reflection;
 using AgendaNexus.API.Middleware;
 using AgendaNexus.Application;
 using AgendaNexus.Infrastructure;
+using AgendaNexus.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,7 +32,13 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 const string frontendCorsPolicy = "FrontendCors";
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173"];
+    ?? [
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173"
+    ];
 
 builder.Services.AddCors(options =>
 {
@@ -43,6 +51,13 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+if (builder.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<AgendaNexusDbContext>();
+    await dbContext.Database.MigrateAsync();
+}
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
