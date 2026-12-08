@@ -1,0 +1,137 @@
+using AgendaNexus.Application.DTOs;
+using AgendaNexus.Application.Validators;
+using AgendaNexus.Domain.Entities;
+using AgendaNexus.Domain.Exceptions;
+using AgendaNexus.Domain.Interfaces;
+using FluentValidation;
+using MediatR;
+
+namespace AgendaNexus.Application.Features.Contacts.Commands.BulkOperations;
+
+public sealed record BulkActivateContactsCommand(IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
+public sealed record BulkDeactivateContactsCommand(IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
+public sealed record BulkDeleteContactsCommand(IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
+
+public sealed class BulkActivateContactsCommandValidator : AbstractValidator<BulkActivateContactsCommand>
+{
+    public BulkActivateContactsCommandValidator()
+    {
+        RuleFor(x => x.Ids)
+            .Cascade(CascadeMode.Stop)
+            .NotNull().WithMessage("A lista de identificadores é obrigatória.")
+            .Must(ids => ids.Count > 0).WithMessage("Informe pelo menos um contato para a operação em lote.")
+            .Must(ids => ids.Count <= BulkContactsRequestValidator.MaxBatchSize)
+                .WithMessage($"A operação em lote suporta no máximo {BulkContactsRequestValidator.MaxBatchSize} contatos por requisição.")
+            .Must(ids => ids.All(id => id != Guid.Empty)).WithMessage("A lista contém identificadores de contato inválidos.");
+    }
+}
+
+public sealed class BulkDeactivateContactsCommandValidator : AbstractValidator<BulkDeactivateContactsCommand>
+{
+    public BulkDeactivateContactsCommandValidator()
+    {
+        RuleFor(x => x.Ids)
+            .Cascade(CascadeMode.Stop)
+            .NotNull().WithMessage("A lista de identificadores é obrigatória.")
+            .Must(ids => ids.Count > 0).WithMessage("Informe pelo menos um contato para a operação em lote.")
+            .Must(ids => ids.Count <= BulkContactsRequestValidator.MaxBatchSize)
+                .WithMessage($"A operação em lote suporta no máximo {BulkContactsRequestValidator.MaxBatchSize} contatos por requisição.")
+            .Must(ids => ids.All(id => id != Guid.Empty)).WithMessage("A lista contém identificadores de contato inválidos.");
+    }
+}
+
+public sealed class BulkDeleteContactsCommandValidator : AbstractValidator<BulkDeleteContactsCommand>
+{
+    public BulkDeleteContactsCommandValidator()
+    {
+        RuleFor(x => x.Ids)
+            .Cascade(CascadeMode.Stop)
+            .NotNull().WithMessage("A lista de identificadores é obrigatória.")
+            .Must(ids => ids.Count > 0).WithMessage("Informe pelo menos um contato para a operação em lote.")
+            .Must(ids => ids.Count <= BulkContactsRequestValidator.MaxBatchSize)
+                .WithMessage($"A operação em lote suporta no máximo {BulkContactsRequestValidator.MaxBatchSize} contatos por requisição.")
+            .Must(ids => ids.All(id => id != Guid.Empty)).WithMessage("A lista contém identificadores de contato inválidos.");
+    }
+}
+
+public sealed class BulkActivateContactsCommandHandler : IRequestHandler<BulkActivateContactsCommand, BulkOperationResponse>
+{
+    private readonly IContactWriteRepository _writeRepository;
+
+    public BulkActivateContactsCommandHandler(IContactWriteRepository writeRepository)
+    {
+        _writeRepository = writeRepository;
+    }
+
+    public async Task<BulkOperationResponse> Handle(BulkActivateContactsCommand request, CancellationToken cancellationToken)
+    {
+        var contacts = await LoadContactsAsync(_writeRepository, request.Ids, cancellationToken);
+
+        foreach (var contact in contacts)
+        {
+            contact.Activate();
+            _writeRepository.Update(contact);
+        }
+
+        await _writeRepository.SaveChangesAsync(cancellationToken);
+        return new BulkOperationResponse(contacts.Count);
+    }
+
+    internal static async Task<IReadOnlyCollection<Contact>> LoadContactsAsync(
+        IContactWriteRepository writeRepository,
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        var distinctIds = ids.Distinct().ToList();
+        var contacts = await writeRepository.GetByIdsForUpdateAsync(distinctIds, cancellationToken);
+
+        if (contacts.Count == 0)
+            throw new NotFoundException("Nenhum dos contatos informados foi encontrado.");
+
+        return contacts;
+    }
+}
+
+public sealed class BulkDeactivateContactsCommandHandler : IRequestHandler<BulkDeactivateContactsCommand, BulkOperationResponse>
+{
+    private readonly IContactWriteRepository _writeRepository;
+
+    public BulkDeactivateContactsCommandHandler(IContactWriteRepository writeRepository)
+    {
+        _writeRepository = writeRepository;
+    }
+
+    public async Task<BulkOperationResponse> Handle(BulkDeactivateContactsCommand request, CancellationToken cancellationToken)
+    {
+        var contacts = await BulkActivateContactsCommandHandler.LoadContactsAsync(_writeRepository, request.Ids, cancellationToken);
+
+        foreach (var contact in contacts)
+        {
+            contact.Deactivate();
+            _writeRepository.Update(contact);
+        }
+
+        await _writeRepository.SaveChangesAsync(cancellationToken);
+        return new BulkOperationResponse(contacts.Count);
+    }
+}
+
+public sealed class BulkDeleteContactsCommandHandler : IRequestHandler<BulkDeleteContactsCommand, BulkOperationResponse>
+{
+    private readonly IContactWriteRepository _writeRepository;
+
+    public BulkDeleteContactsCommandHandler(IContactWriteRepository writeRepository)
+    {
+        _writeRepository = writeRepository;
+    }
+
+    public async Task<BulkOperationResponse> Handle(BulkDeleteContactsCommand request, CancellationToken cancellationToken)
+    {
+        var contacts = await BulkActivateContactsCommandHandler.LoadContactsAsync(_writeRepository, request.Ids, cancellationToken);
+
+        _writeRepository.DeleteRange(contacts);
+        await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        return new BulkOperationResponse(contacts.Count);
+    }
+}
