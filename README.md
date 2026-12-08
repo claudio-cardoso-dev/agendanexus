@@ -63,10 +63,17 @@ Base URL local: `http://localhost:5212` (Swagger UI em `/swagger`)
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (ou SDK superior com runtime .NET 8)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) ou instância local do PostgreSQL 16+
 
-### 2. Subir o PostgreSQL com Docker Compose
+### 2. Subir a stack completa (API + PostgreSQL) com Docker Compose
 
 ```bash
-docker compose up -d
+docker compose up -d --build
+```
+
+Ou construir/executar apenas a imagem da API via `Dockerfile`:
+
+```bash
+docker build -t agendanexus-api:latest .
+docker run -p 5212:8080 -e ConnectionStrings__DefaultConnection="Host=host.docker.internal;Port=5433;Database=agendanexus;Username=postgres;Password=postgres_dev_password" -e Swagger__Enabled=true agendanexus-api:latest
 ```
 
 ### 3. Restaurar ferramentas locais e aplicar Migrations
@@ -76,7 +83,7 @@ dotnet tool restore
 dotnet ef database update --project src/AgendaNexus.Infrastructure --startup-project src/AgendaNexus.API
 ```
 
-### 4. Executar a API
+### 4. Executar a API localmente sem Docker (opcional)
 
 ```bash
 dotnet run --project src/AgendaNexus.API

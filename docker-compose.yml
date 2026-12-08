@@ -17,5 +17,22 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agendanexus-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Swagger__Enabled: "true"
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=agendanexus;Username=postgres;Password=postgres_dev_password
+    ports:
+      - "5212:8080"
+
 volumes:
   agendanexus_pgdata:
