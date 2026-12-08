@@ -8,6 +8,7 @@
 **/out
 **/TestResults
 tests/
+frontend/
 *.user
 *.suo
 *.md

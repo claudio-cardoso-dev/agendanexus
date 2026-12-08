@@ -1,0 +1,21 @@
+:root {
+  --surface-ground: #f1f5f9;
+  --surface-card: #ffffff;
+  --surface-border: #e2e8f0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--surface-ground);
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}

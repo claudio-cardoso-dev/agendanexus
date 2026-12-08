@@ -13,6 +13,7 @@ AgendaNexus.sln
 │   └── AgendaNexus.API             # ContactsController, Swagger (OpenAPI) e GlobalExceptionMiddleware
 ├── tests/
 │   └── AgendaNexus.Tests           # Testes unitários (xUnit, Moq e FluentAssertions)
+├── frontend/                       # SPA em Vue 3 + Vite + TypeScript + Axios + PrimeVue
 ├── .config/dotnet-tools.json       # Manifesto local do dotnet-ef 8.0.11
 └── docker-compose.yml              # Container PostgreSQL 16 para desenvolvimento local
 ```
@@ -44,7 +45,7 @@ O `GlobalExceptionMiddleware` intercepta exceções não tratadas e retorna resp
 
 ## Endpoints da API
 
-Base URL local: `http://localhost:5212` (Swagger UI em `/swagger`)
+Base URL local: `http://localhost:5000` (Swagger UI em `/swagger`)
 
 | Método | Rota | Descrição |
 | --- | --- | --- |
@@ -91,7 +92,17 @@ dotnet run --project src/AgendaNexus.API
 
 Acesse o Swagger UI na URL exibida no console (ex.: `http://localhost:5212/swagger` ou porta configurada em `launchSettings.json`). PostgreSQL sobe na porta `5433` pelo `docker-compose.yml`.
 
-### 5. Executar Testes Automatizados
+### 5. Executar o Frontend (Vue 3 + PrimeVue)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Acesse a interface em `http://localhost:5173` (consome `http://localhost:5000/api/contacts`, configurável via `VITE_API_BASE_URL`).
+
+### 6. Executar Testes Automatizados
 
 ```bash
 dotnet test AgendaNexus.sln
@@ -99,4 +110,5 @@ dotnet test AgendaNexus.sln
 
 ## Dica para Hospedagem (Hostinger)
 
-Como esta aplicação utiliza **.NET 8** e **PostgreSQL**, para publicar na Hostinger utilize um plano **VPS (Linux)** com Docker/Docker Compose (ou runtime .NET 8 + PostgreSQL instalados no servidor) atrás de um proxy reverso **Nginx** com HTTPS (Let's Encrypt). Planos de hospedagem compartilhada tradicionais (PHP/MySQL) não executam binários ASP.NET Core nem PostgreSQL.
+- **Backend (.NET 8 + PostgreSQL)**: utilize uma **VPS Linux da Hostinger** com `docker compose up -d --build` atrás de **Nginx** com HTTPS (Let's Encrypt), pois a hospedagem compartilhada tradicional não executa ASP.NET Core nem PostgreSQL.
+- **Frontend (Vue 3)**: o build estático (`cd frontend && npm run build` -> pasta `frontend/dist`) pode ser servido tanto pelo próprio **Nginx da VPS** quanto em uma **hospedagem compartilhada / static hosting da Hostinger**, bastando definir `VITE_API_BASE_URL` apontando para o domínio HTTPS da API e incluir o domínio do frontend em `Cors:AllowedOrigins`.
