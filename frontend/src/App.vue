@@ -136,7 +136,8 @@ async function handleFormSubmit(payload: ContactFormPayload) {
         name: payload.name,
         email: payload.email,
         phone: payload.phone,
-        isActive: payload.isActive
+        isActive: payload.isActive,
+        hasWhatsApp: payload.hasWhatsApp
       });
 
       toast.add({
@@ -149,7 +150,8 @@ async function handleFormSubmit(payload: ContactFormPayload) {
       await contactService.create({
         name: payload.name,
         email: payload.email,
-        phone: payload.phone
+        phone: payload.phone,
+        hasWhatsApp: payload.hasWhatsApp
       });
 
       toast.add({

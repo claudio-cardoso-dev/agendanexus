@@ -86,6 +86,7 @@ AgendaNexus/
 | `CreatedAt` | `DateTime` / `timestamptz` | Data/hora UTC de criação |
 | `UpdatedAt` | `DateTime?` / `timestamptz` | Data/hora UTC da última atualização (`null` na criação) |
 | `IsActive` | `bool` / `boolean` | Status ativo/inativo do contato (padrão `true`) |
+| `HasWhatsApp` | `bool` / `boolean` | Indica se o número também possui WhatsApp (habilita atalho `wa.me` na tabela) |
 
 ### Validações (FluentValidation + Frontend)
 

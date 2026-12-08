@@ -6,12 +6,14 @@ export interface Contact {
   createdAt: string;
   updatedAt: string | null;
   isActive: boolean;
+  hasWhatsApp: boolean;
 }
 
 export interface CreateContactRequest {
   name: string;
   email: string;
   phone: string;
+  hasWhatsApp: boolean;
 }
 
 export interface UpdateContactRequest {
@@ -19,6 +21,7 @@ export interface UpdateContactRequest {
   email: string;
   phone: string;
   isActive: boolean;
+  hasWhatsApp: boolean;
 }
 
 export interface PagedResult<T> {
@@ -64,6 +67,7 @@ export interface ContactFormPayload {
   email: string;
   phone: string;
   isActive: boolean;
+  hasWhatsApp: boolean;
 }
 
 export type ExportFormat = 'csv' | 'excel';

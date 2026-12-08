@@ -32,7 +32,8 @@ const form = reactive<ContactFormPayload>({
   name: '',
   email: '',
   phone: '',
-  isActive: true
+  isActive: true,
+  hasWhatsApp: false
 });
 
 const touched = reactive({
@@ -62,6 +63,7 @@ watch(
     form.email = currentContact?.email ?? '';
     form.phone = currentContact ? applyBrazilianPhoneMask(currentContact.phone) : '';
     form.isActive = currentContact?.isActive ?? true;
+    form.hasWhatsApp = currentContact?.hasWhatsApp ?? false;
 
     touched.name = false;
     touched.email = false;
@@ -130,7 +132,8 @@ function handleSubmit() {
     name: form.name.trim(),
     email: form.email.trim().toLowerCase(),
     phone: form.phone,
-    isActive: form.isActive
+    isActive: form.isActive,
+    hasWhatsApp: form.hasWhatsApp
   });
 }
 </script>
@@ -219,6 +222,23 @@ function handleSubmit() {
         </small>
       </div>
 
+      <div class="status-switch-row whatsapp-switch-row">
+        <div class="status-switch-label">
+          <label for="contact-whatsapp" class="field-label whatsapp-label">
+            <i class="pi pi-whatsapp whatsapp-field-icon" />
+            Este número também é WhatsApp
+          </label>
+          <span class="field-hint">
+            Habilita o botão de atalho para iniciar conversa diretamente pelo WhatsApp.
+          </span>
+        </div>
+        <ToggleSwitch
+          v-model="form.hasWhatsApp"
+          input-id="contact-whatsapp"
+          :disabled="saving"
+        />
+      </div>
+
       <div v-if="isEditMode" class="status-switch-row">
         <div class="status-switch-label">
           <label for="contact-active" class="field-label">Contato ativo</label>
@@ -302,6 +322,22 @@ function handleSubmit() {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+}
+
+.whatsapp-switch-row {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.whatsapp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.whatsapp-field-icon {
+  color: #16a34a;
+  font-size: 1rem;
 }
 
 .dialog-footer {

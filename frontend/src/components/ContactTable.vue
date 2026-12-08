@@ -11,7 +11,7 @@ import type { MenuItem } from 'primevue/menuitem';
 import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 import type { Contact, ContactSortField, ExportFormat } from '@/types/contact';
-import { applyBrazilianPhoneMask, formatDateTimePtBr } from '@/utils/phoneMask';
+import { applyBrazilianPhoneMask, buildWhatsAppUrl, formatDateTimePtBr } from '@/utils/phoneMask';
 
 export type StatusFilterValue = 'all' | 'active' | 'inactive';
 
@@ -357,12 +357,26 @@ function getInitials(name: string): string {
         </template>
       </Column>
 
-      <Column field="phone" header="Telefone" style="min-width: 11rem">
+      <Column field="phone" header="Telefone" style="min-width: 15.5rem">
         <template #body="{ data }">
-          <span class="phone-badge">
-            <i class="pi pi-phone phone-icon" />
-            {{ applyBrazilianPhoneMask(data.phone) }}
-          </span>
+          <div class="phone-cell">
+            <span class="phone-badge">
+              <i class="pi pi-phone phone-icon" />
+              {{ applyBrazilianPhoneMask(data.phone) }}
+            </span>
+            <a
+              v-if="data.hasWhatsApp"
+              v-tooltip.top="`Conversar com ${data.name} no WhatsApp`"
+              :href="buildWhatsAppUrl(data.phone)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="whatsapp-btn"
+              @click.stop
+            >
+              <i class="pi pi-whatsapp whatsapp-btn-icon" />
+              <span>WhatsApp</span>
+            </a>
+          </div>
         </template>
       </Column>
 
@@ -558,6 +572,13 @@ function getInitials(name: string): string {
   text-decoration: underline;
 }
 
+.phone-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
 .phone-badge {
   display: inline-flex;
   align-items: center;
@@ -569,6 +590,34 @@ function getInitials(name: string): string {
 .phone-icon {
   font-size: 0.8rem;
   color: #64748b;
+}
+
+.whatsapp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.whatsapp-btn:hover {
+  background: #f0fdf4;
+  border-color: #22c55e;
+  color: #15803d;
+  box-shadow: 0 2px 6px rgba(34, 197, 94, 0.15);
+}
+
+.whatsapp-btn-icon {
+  font-size: 0.85rem;
+  color: #16a34a;
 }
 
 .date-text {

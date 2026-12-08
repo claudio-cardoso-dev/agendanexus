@@ -30,6 +30,14 @@ export function applyBrazilianPhoneMask(value: string): string {
 }
 
 /**
+ * Monta o link direto de conversa no WhatsApp (wa.me com DDI 55).
+ */
+export function buildWhatsAppUrl(phone: string): string {
+  const digits = extractBrazilianPhoneDigits(phone);
+  return `https://wa.me/55${digits}`;
+}
+
+/**
  * Formata datas ISO-8601 no padrão brasileiro (dd/MM/yyyy HH:mm).
  */
 export function formatDateTimePtBr(isoDate: string | null): string {
