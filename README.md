@@ -2,19 +2,20 @@
 
 ![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![RabbitMQ](https://img.shields.io/badge/RabbitMQ-3.13-FF6600?logo=rabbitmq&logoColor=white)
 ![Vue 3](https://img.shields.io/badge/Vue-3.5-4FC08D?logo=vue.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
 ![PrimeVue](https://img.shields.io/badge/PrimeVue-4.3-10B981)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-Sistema completo de gerenciamento de contatos (**CRUD**) construído com backend em **.NET 8** seguindo **Clean Architecture** (EF Core + PostgreSQL para escrita e Dapper para leitura/paginação) e frontend SPA em **Vue 3 + Vite + TypeScript + Axios + PrimeVue**, totalmente conteinerizado com **Docker Compose**.
+Aplicação full-stack de gerenciamento de contatos (**CRUD**) desenvolvida com backend em **.NET 8** (Clean Architecture, **CQRS com MediatR**, **JWT Bearer**, **EF Core + PostgreSQL** para escrita, **Dapper** para leitura/paginação e **RabbitMQ** para auditoria assíncrona) e frontend SPA em **Vue 3 + Vite + TypeScript + Axios + PrimeVue** (com **Vitest + Vue Test Utils**), totalmente conteinerizada via **Docker Compose**.
 
 ---
 
 ## Sumário
 
 1. [Arquitetura do Projeto](#arquitetura-do-projeto)
-2. [Regras de Negócio Implementadas](#regras-de-negócio-implementadas)
+2. [Regras de Negócio e Segurança](#regras-de-negócio-e-segurança)
 3. [Endpoints da API](#endpoints-da-api)
 4. [Como Subir o Projeto via Docker](#como-subir-o-projeto-via-docker)
 5. [Como Rodar os Testes](#como-rodar-os-testes)
@@ -25,55 +26,55 @@ Sistema completo de gerenciamento de contatos (**CRUD**) construído com backend
 
 ## Arquitetura do Projeto
 
-O sistema adota **Clean Architecture** no backend com separação explícita de responsabilidades entre operações de escrita e leitura (**CQRS-lite**), além de uma SPA fortemente componentizada no frontend.
+O backend segue **Clean Architecture** com **CQRS explícito via MediatR** (`Commands`, `Queries`, `Handlers` e `ValidationBehavior` no pipeline), separando persistência de escrita (**EF Core**) e leitura (**Dapper**), protegido por **JWT Bearer** e integrado a uma fila **RabbitMQ** para auditoria assíncrona.
 
 ```mermaid
 flowchart LR
     Browser["Navegador"] --> FE["Frontend\nVue 3 + PrimeVue\n(Nginx :8080)"]
-    FE -->|HTTP JSON / Axios| API["AgendaNexus.API\nControllers + Swagger +\nGlobalExceptionMiddleware (:5000)"]
-    API --> APP["AgendaNexus.Application\nContactService + AutoMapper +\nFluentValidation"]
-    APP --> DOM["AgendaNexus.Domain\nEntidade Contact + Exceções +\nInterfaces"]
-    APP --> WRITE["IContactWriteRepository\n(EF Core + Npgsql)"]
-    APP --> READ["IContactReadRepository\n(Dapper + SQL Parametrizado)"]
-    WRITE --> PG[("PostgreSQL 16\nTabela contacts")]
-    READ --> PG
+    FE -->|HTTP + JWT Bearer| API["AgendaNexus.API\nAuth + Contacts + Swagger +\nGlobalExceptionMiddleware (:5000)"]
+    API --> MED["MediatR Pipeline\nValidationBehavior (FluentValidation)"]
+    MED --> CMD["Commands (Escrita)\nEF Core + Npgsql"]
+    MED --> QRY["Queries (Leitura/Exportação)\nDapper + SQL Parametrizado"]
+    CMD --> PG[("PostgreSQL 16\ncontacts, users,\ncontact_audit_logs")]
+    QRY --> PG
+    CMD -->|Publica Eventos| RMQ["RabbitMQ 3.13\nExchange: agendanexus.contacts\nQueue: agendanexus.contacts.audit"]
+    RMQ -->|Consumer Worker| WRK["ContactAuditConsumerHostedService"]
+    WRK --> PG
 ```
 
 ### Estrutura de Diretórios
 
 ```text
 AgendaNexus/
-├── AgendaNexus.sln                     # Solução .NET 8
-├── Dockerfile                          # Build multi-stage da API (.NET 8 non-root)
-├── docker-compose.yml                  # Orquestração completa: PostgreSQL + API + Frontend
+├── AgendaNexus.sln                         # Solução .NET 8
+├── Dockerfile                              # Build multi-stage da API (.NET 8 non-root)
+├── docker-compose.yml                      # Stack completa: PostgreSQL + RabbitMQ + API + Frontend
 ├── src/
-│   ├── AgendaNexus.Domain/             # Entidade Contact, exceções de domínio, PagedResult e contratos
-│   ├── AgendaNexus.Application/        # DTOs, AutoMapper (ContactProfile), FluentValidation e ContactService
-│   ├── AgendaNexus.Infrastructure/     # AgendaNexusDbContext, ContactConfiguration, Migrations, EF Core e Dapper
-│   └── AgendaNexus.API/                # ContactsController, Swagger (OpenAPI), CORS e GlobalExceptionMiddleware
+│   ├── AgendaNexus.Domain/                 # Entidades (Contact, User, ContactAuditLog), exceções e interfaces
+│   ├── AgendaNexus.Application/            # CQRS (Commands/Queries/Handlers), ValidationBehavior, DTOs, AutoMapper e FluentValidation
+│   ├── AgendaNexus.Infrastructure/         # EF Core + Migrations, Dapper, ClosedXML, JWT/PasswordHasher e RabbitMQ (Publisher/Consumer)
+│   └── AgendaNexus.API/                    # AuthController, ContactsController, Swagger Bearer, CORS e GlobalExceptionMiddleware
 ├── tests/
-│   └── AgendaNexus.Tests/              # 99 testes unitários (xUnit, Moq e FluentAssertions)
-└── frontend/                           # SPA Vue 3 + Vite + TypeScript + Axios + PrimeVue
-    ├── Dockerfile                      # Build multi-stage Node 22 -> Nginx 1.27 Alpine
-    ├── nginx.conf                      # Configuração SPA com Gzip, cache de assets e headers de segurança
+│   └── AgendaNexus.Tests/                  # 113 testes unitários backend (xUnit, Moq e FluentAssertions)
+└── frontend/                               # SPA Vue 3 + Vite + TypeScript + Axios + PrimeVue
+    ├── Dockerfile                          # Build multi-stage Node 22 -> Nginx 1.27 Alpine
+    ├── nginx.conf                          # SPA fallback, Gzip, cache de assets e headers de segurança
+    ├── vitest.config.ts                    # Configuração de testes unitários do frontend
     └── src/
-        ├── App.vue                     # Orquestração geral com Toast e ConfirmDialog do PrimeVue
+        ├── App.vue                         # Orquestração com AuthView, ContactTable, ContactModal, AuditLogsModal, Toast e ConfirmDialog
         ├── components/
-        │   ├── ContactTable.vue        # Tabela paginada server-side, busca com debounce, filtro e ações
-        │   └── ContactModal.vue        # Modal de criação/edição com máscara de telefone BR e validação
-        ├── services/                   # Instância Axios (api.ts) e contactService.ts
-        ├── types/                      # Contratos TypeScript espelhados da API
-        └── utils/                      # Máscara de telefone BR, formatação pt-BR e validadores
+        │   ├── AuthView.vue                # Tela de Login / Cadastro JWT com conta demo
+        │   ├── ContactTable.vue            # Tabela server-side, busca com debounce, seleção múltipla, ações em lote, WhatsApp e exportação CSV/Excel
+        │   ├── ContactModal.vue            # Modal de criação/edição com máscara de telefone BR, validação e toggle WhatsApp
+        │   └── AuditLogsModal.vue          # Visualizador da trilha de auditoria processada via RabbitMQ
+        ├── services/                       # Axios com interceptors JWT (api.ts), authService.ts, authStorage.ts e contactService.ts
+        ├── types/                          # Contratos TypeScript espelhados da API
+        └── utils/                          # Máscara de telefone BR, link wa.me, formatação pt-BR e validadores
 ```
-
-### Separação de Persistência (EF Core vs. Dapper)
-
-- **Escrita (`ContactWriteRepository` — Entity Framework Core + Npgsql)**: gerencia inserção, atualização, ativação/desativação e exclusão com rastreamento de alterações, mapeamento Fluent API (`ContactConfiguration`), controle de schema via Migrations e restrições únicas no banco.
-- **Leitura e Paginação (`ContactReadRepository` — Dapper)**: executa SQL parametrizado diretamente sobre `NpgsqlConnection`, usando `QueryMultipleAsync` para obter a contagem total e a página solicitada em uma única viagem ao banco (`OFFSET`/`LIMIT`), busca case-insensitive com `ILIKE`, ordenação segura via whitelist (proteção contra SQL Injection) e consultas `SELECT EXISTS` otimizadas pelos índices únicos.
 
 ---
 
-## Regras de Negócio Implementadas
+## Regras de Negócio e Segurança
 
 ### Entidade `Contact`
 
@@ -86,81 +87,54 @@ AgendaNexus/
 | `CreatedAt` | `DateTime` / `timestamptz` | Data/hora UTC de criação |
 | `UpdatedAt` | `DateTime?` / `timestamptz` | Data/hora UTC da última atualização (`null` na criação) |
 | `IsActive` | `bool` / `boolean` | Status ativo/inativo do contato (padrão `true`) |
-| `HasWhatsApp` | `bool` / `boolean` | Indica se o número também possui WhatsApp (habilita atalho `wa.me` na tabela) |
+| `HasWhatsApp` | `bool` / `boolean` | Indica se o número também possui WhatsApp (habilita botão `wa.me/55...` na tabela) |
 
-### Validações (FluentValidation + Frontend)
+### Validações (FluentValidation no Pipeline MediatR + Frontend)
 
-1. **Nome**: obrigatório, mínimo de **3 caracteres** e máximo de **150 caracteres** (desconsiderando espaços nas extremidades).
-2. **E-mail**: obrigatório, formato válido com domínio e TLD (`nome@dominio.com`), até **254 caracteres**, normalizado para minúsculas.
-3. **Telefone Brasileiro**: obrigatório, aceita entradas com ou sem máscara e com prefixo `+55` (ex.: `(11) 98765-4321`, `+55 21 99876-5432`, `(11) 3456-7890`, `31987654321`), validando:
-   - Os **67 DDDs oficiais da ANATEL**;
-   - **Celular (11 dígitos)**: obrigatoriamente inicia com o dígito `9` seguido de dígito `1-9`;
-   - **Fixo (10 dígitos)**: inicia entre `2` e `5` após o DDD;
-   - Rejeição de sequências de dígitos repetidos (ex.: `(11) 99999-9999`).
-4. **Prevenção de Duplicidade em Duas Camadas**:
-   - **Camada de Aplicação (FluentValidation + Dapper)**: verifica de forma assíncrona se já existe contato com o mesmo e-mail ou telefone normalizado. Na atualização (`PUT /api/contacts/{id}`), o `Id` do próprio contato é repassado via `ValidationContext` para permitir salvar sem falso conflito.
-   - **Camada de Banco de Dados (PostgreSQL)**: índices únicos `ux_contacts_email` e `ux_contacts_phone` protegem contra concorrência (*race conditions*), convertendo violações `23505` em `409 Conflict`.
-5. **Parâmetros de Consulta**: `PageNumber >= 1`, `PageSize` entre `1` e `100` e `SortBy` restrito à whitelist (`name`, `email`, `createdAt`, `updatedAt`, `isActive`).
+1. **Nome**: obrigatório, mínimo de **3 caracteres** e máximo de **150 caracteres**.
+2. **E-mail**: obrigatório, formato válido com domínio/TLD, até **254 caracteres**, normalizado para minúsculas.
+3. **Telefone Brasileiro**: aceita formatos com ou sem máscara e `+55`, validando os **67 DDDs oficiais da ANATEL**, celular (11 dígitos com 9º dígito), fixo (10 dígitos iniciando em 2–5) e rejeitando dígitos repetidos.
+4. **Duplicidade em Duas Camadas**: checagem assíncrona no `FluentValidation` via Dapper (excluindo o próprio `Id` em `PUT`) + índices únicos `ux_contacts_email` e `ux_contacts_phone` no PostgreSQL.
+5. **Busca Inteligente**: termos alfanuméricos (ex.: `"maria 2"`) buscam literalmente em nome/e-mail sem falso positivo de dígitos; termos exclusivamente telefônicos (ex.: `"(11) 98765-4321"`) normalizam dígitos para encontrar telefones formatados.
+6. **Exportação CSV e Excel**: respeita os filtros ativos ou exporta **somente os contatos selecionados** quando a seleção múltipla estiver ativa; CSV em UTF-8 com BOM e proteção contra *CSV Formula Injection*, Excel `.xlsx` nativo via ClosedXML.
 
-### Tratamento Global de Exceções (`GlobalExceptionMiddleware`)
+### Autenticação JWT e Segurança
 
-Todas as exceções não tratadas são convertidas em respostas **RFC 7807 (`application/problem+json`)** com `traceId`:
-
-| Cenário / Exceção | HTTP Status | Comportamento |
-| --- | --- | --- |
-| `ValidationException` (campos inválidos) | `400 Bad Request` | Retorna `errors` agrupado por propriedade |
-| `ValidationException` (duplicidade de e-mail/telefone) | `409 Conflict` | Retorna `errors` indicando o campo duplicado |
-| `DomainException` | `400 Bad Request` | Regra de domínio violada |
-| `NotFoundException` | `404 Not Found` | Contato não encontrado |
-| `ConflictException` / `PostgresException (23505)` | `409 Conflict` | Violação de unicidade |
-| Exceções inesperadas | `500 Internal Server Error` | Oculta detalhes técnicos em `Production` |
+- **Senhas**: armazenadas exclusivamente como hash PBKDF2 (`PasswordHasher<User>`).
+- **Tokens**: JWT HS256 com claims (`sub`, `name`, `email`, `role`, `jti`), validação estrita de `Issuer`, `Audience`, `Lifetime` (`ClockSkew = TimeSpan.Zero`) e assinatura.
+- **Proteção**: todos os endpoints de `/api/contacts` exigem `[Authorize]` (retornando `401 Unauthorized` sem token válido); Swagger configurado com botão **Authorize (Bearer)**.
+- **Mensageria RabbitMQ**: todos os Commands de escrita publicam eventos (`ContactCreated`, `ContactUpdated`, `ContactActivated`, `ContactDeactivated`, `ContactDeleted`) na exchange topic `agendanexus.contacts`; o `ContactAuditConsumerHostedService` consome a fila `agendanexus.contacts.audit` e persiste a trilha em `contact_audit_logs`.
+- **Tratamento Global de Exceções**: `GlobalExceptionMiddleware` retorna respostas padronizadas em **RFC 7807 (`application/problem+json`)** com `traceId` (`400`, `401`, `404`, `409`, `500`).
 
 ---
 
 ## Endpoints da API
 
-URL padrão via Docker: `http://localhost:5000` (Swagger UI em `http://localhost:5000/swagger`)
+### Autenticação (`/api/auth`)
 
-| Método | Rota | Descrição | Retornos |
+| Método | Rota | Acesso | Descrição |
 | --- | --- | --- | --- |
-| `GET` | `/api/contacts` | Lista paginada (`pageNumber`, `pageSize`, `search`, `isActive`, `sortBy`, `sortDescending`) | `200`, `400` |
-| `GET` | `/api/contacts/{id}` | Busca contato por UUID | `200`, `404` |
-| `POST` | `/api/contacts` | Cria um novo contato | `201`, `400`, `409` |
-| `PUT` | `/api/contacts/{id}` | Atualiza nome, e-mail, telefone e status (`isActive`) | `200`, `400`, `404`, `409` |
-| `PATCH` | `/api/contacts/{id}/activate` | Ativa um contato (`IsActive = true`) | `204`, `404` |
-| `PATCH` | `/api/contacts/{id}/deactivate` | Desativa um contato (`IsActive = false`) | `204`, `404` |
-| `DELETE` | `/api/contacts/{id}` | Remove um contato permanentemente | `204`, `404` |
-| `PATCH` | `/api/contacts/bulk/activate` | Ativa múltiplos contatos em lote | `200`, `400`, `404` |
-| `PATCH` | `/api/contacts/bulk/deactivate` | Desativa múltiplos contatos em lote | `200`, `400`, `404` |
-| `POST` | `/api/contacts/bulk/delete` | Exclui múltiplos contatos em lote | `200`, `400`, `404` |
-| `GET` | `/api/contacts/export/csv` | Exporta contatos filtrados em CSV (UTF-8 com BOM) | `200`, `400` |
-| `GET` | `/api/contacts/export/excel` | Exporta contatos filtrados em planilha Excel (`.xlsx`) | `200`, `400` |
+| `POST` | `/api/auth/register` | Público | Cria uma nova conta e retorna o token JWT |
+| `POST` | `/api/auth/login` | Público | Autentica e retorna o token JWT |
+| `GET` | `/api/auth/me` | JWT | Retorna o perfil do usuário autenticado |
 
-### Exemplo de Requisição (`POST /api/contacts`)
+### Contatos (`/api/contacts` — todos protegidos por JWT Bearer)
 
-```json
-{
-  "name": "Maria Silva",
-  "email": "maria.silva@example.com",
-  "phone": "(11) 98765-4321"
-}
-```
-
-### Exemplo de Erro de Duplicidade (`409 Conflict`)
-
-```json
-{
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
-  "title": "Conflito de unicidade.",
-  "status": 409,
-  "detail": "Já existe um contato cadastrado com o e-mail ou telefone informado.",
-  "instance": "/api/contacts",
-  "errors": {
-    "Email": ["Já existe um contato cadastrado com este e-mail."]
-  },
-  "traceId": "0HNQKNGJ0GNUC:00000003"
-}
-```
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/api/contacts` | Lista paginada via Dapper (`pageNumber`, `pageSize`, `search`, `isActive`, `sortBy`, `sortDescending`) |
+| `GET` | `/api/contacts/{id}` | Busca contato por UUID via Dapper |
+| `POST` | `/api/contacts` | Cria contato (EF Core + evento RabbitMQ) |
+| `PUT` | `/api/contacts/{id}` | Atualiza contato (EF Core + evento RabbitMQ) |
+| `PATCH` | `/api/contacts/{id}/activate` | Ativa contato |
+| `PATCH` | `/api/contacts/{id}/deactivate` | Desativa contato |
+| `DELETE` | `/api/contacts/{id}` | Remove contato |
+| `PATCH` | `/api/contacts/bulk/activate` | Ativa múltiplos contatos em lote |
+| `PATCH` | `/api/contacts/bulk/deactivate` | Desativa múltiplos contatos em lote |
+| `POST` | `/api/contacts/bulk/delete` | Exclui múltiplos contatos em lote |
+| `GET` | `/api/contacts/export/csv` | Exporta contatos (filtrados ou `ids` selecionados) em CSV |
+| `GET` | `/api/contacts/export/excel` | Exporta contatos (filtrados ou `ids` selecionados) em Excel `.xlsx` |
+| `GET` | `/api/contacts/audit` | Lista eventos recentes de auditoria consumidos do RabbitMQ |
 
 ---
 
@@ -168,106 +142,79 @@ URL padrão via Docker: `http://localhost:5000` (Swagger UI em `http://localhost
 
 ### Pré-requisitos
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ou Docker Engine + Docker Compose v2 no Linux)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ou Docker Engine + Docker Compose v2)
 
-### Subir toda a stack (PostgreSQL + API + Frontend)
-
-Na raiz do repositório, execute:
+### Subir toda a stack com um único comando
 
 ```bash
 docker compose up -d --build
 ```
 
-O `docker-compose.yml` realiza automaticamente:
-1. Inicialização do **PostgreSQL 16** com healthcheck e volume persistente (`agendanexus_pgdata`).
-2. Build multi-stage e inicialização da **API .NET 8**, aplicando automaticamente as migrations do EF Core no banco (`Database__ApplyMigrationsOnStartup=true`).
-3. Build multi-stage da **SPA Vue 3 + PrimeVue** servida pelo **Nginx** conectada à API.
+O `docker-compose.yml` inicializa automaticamente:
+1. **PostgreSQL 16** com healthcheck e volume persistente.
+2. **RabbitMQ 3.13** com plugin de gerenciamento e healthcheck.
+3. **API .NET 8**, aplicando automaticamente todas as Migrations EF Core e criando a conta de demonstração (`admin@agendanexus.com` / `Admin@123`) no ambiente de desenvolvimento.
+4. **Frontend Vue 3 + PrimeVue** servido pelo **Nginx**.
 
 ### URLs de Acesso
 
-| Serviço | URL |
-| --- | --- |
-| **Frontend (Vue 3 + PrimeVue)** | `http://localhost:8080` |
-| **API / Swagger UI** | `http://localhost:5000/swagger` |
-| **API REST (Contatos)** | `http://localhost:5000/api/contacts` |
-| **PostgreSQL 16** | `localhost:5433` (`db: agendanexus`, `user: postgres`) |
+| Serviço | URL | Credenciais padrão (dev) |
+| --- | --- | --- |
+| **Frontend (Vue 3 + PrimeVue)** | `http://localhost:8080` | `admin@agendanexus.com` / `Admin@123` (ou crie uma conta) |
+| **API / Swagger UI** | `http://localhost:5000/swagger` | Clique em **Authorize** após fazer login |
+| **RabbitMQ Management UI** | `http://localhost:15672` | `guest` / `guest` |
+| **PostgreSQL 16** | `localhost:5433` | `postgres` / `postgres_dev_password` (`db: agendanexus`) |
 
-### Comandos Úteis do Docker Compose
+### Comandos Úteis
 
 ```bash
-# Ver status dos containers
 docker compose ps
-
-# Acompanhar logs em tempo real
-docker compose logs -f api frontend
-
-# Parar os containers mantendo os dados do banco
-docker compose down
-
-# Parar e remover também o volume de dados do PostgreSQL
-docker compose down -v
-```
-
-### Variáveis de Ambiente Opcionais (`.env` na raiz)
-
-Você pode sobrescrever portas, credenciais e URL da API criando um arquivo `.env` na raiz (não versionado):
-
-```env
-POSTGRES_DB=agendanexus
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=sua_senha_forte
-POSTGRES_PORT=5433
-API_PORT=5000
-FRONTEND_PORT=8080
-VITE_API_BASE_URL=http://localhost:5000/api
-SWAGGER_ENABLED=true
-APPLY_MIGRATIONS_ON_STARTUP=true
+docker compose logs -f api rabbitmq
+docker compose down        # preserva dados do PostgreSQL
+docker compose down -v     # remove também volumes
 ```
 
 ---
 
 ## Como Rodar os Testes
 
-### Testes Unitários do Backend (.NET 8 — xUnit + Moq + FluentAssertions)
+O projeto conta com **132 testes automatizados** (**113** no backend + **19** no frontend):
 
-A suíte [AgendaNexus.Tests](tests/AgendaNexus.Tests/AgendaNexus.Tests.csproj) contém **99 testes unitários** cobrindo:
-- **Domain** (`ContactTests`): normalização de nome/e-mail/telefone BR, `Update`, `Activate`, `Deactivate` e `DomainException`.
-- **Application / Services** (`ContactServiceTests`): todos os 7 métodos do `ContactService` (`GetPagedAsync`, `GetByIdAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`, `DeactivateAsync`, `DeleteAsync`) — cenários de sucesso, erros de validação, duplicidade de e-mail/telefone, contato não encontrado e validação do mapeamento do `AutoMapper`.
-- **Application / Validators** (`ContactValidatorsTests`): `CreateContactRequestValidator`, `UpdateContactRequestValidator` (com exclusão do próprio `Id`) e `ContactQueryParametersValidator`.
-- **API / Middleware** (`GlobalExceptionMiddlewareTests`): mapeamento para `400`, `404`, `409` e `500` (Development vs. Production).
+### Backend (.NET 8 — xUnit + Moq + FluentAssertions)
 
 ```bash
-# Executar toda a suíte
 dotnet test AgendaNexus.sln
-
-# Executar com saída detalhada por teste
-dotnet test AgendaNexus.sln --verbosity normal
-
-# Filtrar apenas testes do ContactService ou dos validadores
-dotnet test AgendaNexus.sln --filter "FullyQualifiedName~ContactServiceTests"
-dotnet test AgendaNexus.sln --filter "FullyQualifiedName~ContactValidatorsTests"
 ```
 
-### Verificação de Tipos e Build do Frontend (Vue 3 + TypeScript)
+Cobre:
+- `ContactTests`: entidade `Contact`, normalizações e regras de domínio.
+- `ContactCqrsTests`: pipeline `ValidationBehavior`, todos os CommandHandlers e QueryHandlers, publicação de eventos RabbitMQ e consulta de auditoria.
+- `AuthHandlersAndSecurityTests`: registro, login, hash de senha PBKDF2 e geração/validação de JWT.
+- `ContactServiceTests` e `ContactValidatorsTests`: regras de validação FluentValidation (nome, e-mail, telefone BR, duplicidade, paginação, lotes e seleção).
+- `ContactReadRepositoryTests` e `ContactExporterTests`: busca alfanumérica vs. telefone, CSV (BOM UTF-8 + proteção contra fórmulas) e Excel `.xlsx`.
+- `GlobalExceptionMiddlewareTests`: respostas RFC 7807 para `400`, `401`, `404`, `409` e `500`.
+
+### Frontend (Vue 3 — Vitest + `@vue/test-utils` + `happy-dom`)
 
 ```bash
 cd frontend
 npm ci
+npm run test
 npm run typecheck
 npm run build
 ```
+
+Cobre `phoneMask.spec.ts`, `validators.spec.ts`, `AuthView.spec.ts`, `ContactModal.spec.ts` e `ContactTable.spec.ts`.
 
 ---
 
 ## Desenvolvimento Local (sem Docker para App)
 
-Caso queira rodar a API e o Frontend com *hot reload* mantendo apenas o PostgreSQL no Docker:
-
 ```bash
-# 1. Subir somente o PostgreSQL
-docker compose up -d postgres
+# 1. Subir apenas a infraestrutura (PostgreSQL + RabbitMQ)
+docker compose up -d postgres rabbitmq
 
-# 2. Restaurar dotnet-ef local e aplicar migrations
+# 2. Aplicar Migrations EF Core
 dotnet tool restore
 dotnet ef database update --project src/AgendaNexus.Infrastructure --startup-project src/AgendaNexus.API
 
@@ -284,6 +231,6 @@ npm run dev
 
 ## Considerações para Produção
 
-- Defina `ASPNETCORE_ENVIRONMENT=Production`, `SWAGGER_ENABLED=false` e credenciais fortes para o PostgreSQL via arquivo `.env` ou gerenciador de segredos.
+- Defina `ASPNETCORE_ENVIRONMENT=Production`, `SWAGGER_ENABLED=false`, `SEED_DEFAULT_ADMIN=false`, uma chave forte em `Jwt__SecretKey` (>= 32 caracteres aleatórios) e senhas fortes para PostgreSQL e RabbitMQ via arquivo `.env` ou cofre de segredos.
 - Restrinja `Cors:AllowedOrigins` exclusivamente ao domínio HTTPS do frontend.
-- Mantenha o banco PostgreSQL acessível apenas na rede interna de containers, expondo somente o proxy reverso com HTTPS (TLS).
+- Mantenha PostgreSQL e RabbitMQ acessíveis apenas na rede interna de containers, expondo publicamente somente o proxy reverso com HTTPS (TLS).
