@@ -18,13 +18,14 @@ public sealed class ContactExporter : IContactExporter
     public ExportFileResult ExportToCsv(IReadOnlyCollection<Contact> contacts)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Nome;E-mail;Telefone;Status;Criado em;Atualizado em");
+        sb.AppendLine("Nome;E-mail;Telefone;WhatsApp;Status;Criado em;Atualizado em");
 
         foreach (var contact in contacts)
         {
             sb.Append(EscapeCsvField(contact.Name)).Append(';');
             sb.Append(EscapeCsvField(contact.Email)).Append(';');
             sb.Append(EscapeCsvField(FormatBrazilianPhone(contact.Phone))).Append(';');
+            sb.Append(contact.HasWhatsApp ? "Sim" : "Não").Append(';');
             sb.Append(contact.IsActive ? "Ativo" : "Inativo").Append(';');
             sb.Append(FormatDateTime(contact.CreatedAt)).Append(';');
             sb.AppendLine(FormatDateTime(contact.UpdatedAt));
@@ -46,7 +47,7 @@ public sealed class ContactExporter : IContactExporter
         using var workbook = new XLWorkbook();
         var worksheet = workbook.Worksheets.Add("Contatos");
 
-        var headers = new[] { "Nome", "E-mail", "Telefone", "Status", "Criado em", "Atualizado em" };
+        var headers = new[] { "Nome", "E-mail", "Telefone", "WhatsApp", "Status", "Criado em", "Atualizado em" };
         for (var col = 0; col < headers.Length; col++)
         {
             var cell = worksheet.Cell(1, col + 1);
@@ -66,9 +67,10 @@ public sealed class ContactExporter : IContactExporter
             worksheet.Cell(rowIndex, 1).Value = SanitizeSpreadsheetText(contact.Name);
             worksheet.Cell(rowIndex, 2).Value = SanitizeSpreadsheetText(contact.Email);
             worksheet.Cell(rowIndex, 3).Value = FormatBrazilianPhone(contact.Phone);
-            worksheet.Cell(rowIndex, 4).Value = contact.IsActive ? "Ativo" : "Inativo";
-            worksheet.Cell(rowIndex, 5).Value = FormatDateTime(contact.CreatedAt);
-            worksheet.Cell(rowIndex, 6).Value = FormatDateTime(contact.UpdatedAt);
+            worksheet.Cell(rowIndex, 4).Value = contact.HasWhatsApp ? "Sim" : "Não";
+            worksheet.Cell(rowIndex, 5).Value = contact.IsActive ? "Ativo" : "Inativo";
+            worksheet.Cell(rowIndex, 6).Value = FormatDateTime(contact.CreatedAt);
+            worksheet.Cell(rowIndex, 7).Value = FormatDateTime(contact.UpdatedAt);
 
             if (rowIndex % 2 == 1)
             {
@@ -92,8 +94,9 @@ public sealed class ContactExporter : IContactExporter
         worksheet.Column(2).Width = 36;
         worksheet.Column(3).Width = 20;
         worksheet.Column(4).Width = 14;
-        worksheet.Column(5).Width = 20;
+        worksheet.Column(5).Width = 14;
         worksheet.Column(6).Width = 20;
+        worksheet.Column(7).Width = 20;
 
         worksheet.SheetView.FreezeRows(1);
 

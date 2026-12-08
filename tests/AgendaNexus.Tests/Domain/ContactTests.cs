@@ -9,13 +9,14 @@ public sealed class ContactTests
     [Fact]
     public void Constructor_ShouldCreateNormalizedActiveContact()
     {
-        var contact = new Contact("  Maria Silva  ", "  MARIA.Silva@Example.COM ", "+55 (11) 98765-4321");
+        var contact = new Contact("  Maria Silva  ", "  MARIA.Silva@Example.COM ", "+55 (11) 98765-4321", hasWhatsApp: true);
 
         contact.Id.Should().NotBeEmpty();
         contact.Name.Should().Be("Maria Silva");
         contact.Email.Should().Be("maria.silva@example.com");
         contact.Phone.Should().Be("11987654321");
         contact.IsActive.Should().BeTrue();
+        contact.HasWhatsApp.Should().BeTrue();
         contact.CreatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(5));
         contact.UpdatedAt.Should().BeNull();
     }
@@ -34,12 +35,13 @@ public sealed class ContactTests
     {
         var contact = new Contact("Maria Silva", "maria@example.com", "11987654321");
 
-        contact.Update("  João Pedro  ", "JOAO@EXAMPLE.COM", "(21) 3456-7890", isActive: false);
+        contact.Update("  João Pedro  ", "JOAO@EXAMPLE.COM", "(21) 3456-7890", isActive: false, hasWhatsApp: true);
 
         contact.Name.Should().Be("João Pedro");
         contact.Email.Should().Be("joao@example.com");
         contact.Phone.Should().Be("2134567890");
         contact.IsActive.Should().BeFalse();
+        contact.HasWhatsApp.Should().BeTrue();
         contact.UpdatedAt.Should().NotBeNull();
     }
 

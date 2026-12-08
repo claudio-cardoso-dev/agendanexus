@@ -28,9 +28,10 @@ public sealed partial class ContactReadRepository : IContactReadRepository
                 name        AS Name,
                 email       AS Email,
                 phone       AS Phone,
-                created_at  AS CreatedAt,
-                updated_at  AS UpdatedAt,
-                is_active   AS IsActive
+                created_at    AS CreatedAt,
+                updated_at    AS UpdatedAt,
+                is_active     AS IsActive,
+                has_whatsapp  AS HasWhatsApp
             FROM contacts
             WHERE id = @Id;
             """;
@@ -57,9 +58,10 @@ public sealed partial class ContactReadRepository : IContactReadRepository
                 name        AS Name,
                 email       AS Email,
                 phone       AS Phone,
-                created_at  AS CreatedAt,
-                updated_at  AS UpdatedAt,
-                is_active   AS IsActive
+                created_at    AS CreatedAt,
+                updated_at    AS UpdatedAt,
+                is_active     AS IsActive,
+                has_whatsapp  AS HasWhatsApp
             FROM contacts
             {whereSql}
             ORDER BY {orderByColumn} {sortDirection}, id ASC
@@ -92,9 +94,10 @@ public sealed partial class ContactReadRepository : IContactReadRepository
                 name        AS Name,
                 email       AS Email,
                 phone       AS Phone,
-                created_at  AS CreatedAt,
-                updated_at  AS UpdatedAt,
-                is_active   AS IsActive
+                created_at    AS CreatedAt,
+                updated_at    AS UpdatedAt,
+                is_active     AS IsActive,
+                has_whatsapp  AS HasWhatsApp
             FROM contacts
             {whereSql}
             ORDER BY {orderByColumn} {sortDirection}, id ASC;

@@ -13,8 +13,8 @@ public sealed class ContactExporterTests
     [Fact]
     public void ExportToCsv_ShouldIncludeUtf8BomHeadersAndFormattedContacts()
     {
-        var activeContact = new Contact("Maria Silva", "maria@example.com", "11987654321");
-        var inactiveContact = new Contact("João; \"Fixo\"", "joao@example.com", "2134567890");
+        var activeContact = new Contact("Maria Silva", "maria@example.com", "11987654321", hasWhatsApp: true);
+        var inactiveContact = new Contact("João; \"Fixo\"", "joao@example.com", "2134567890", hasWhatsApp: false);
         inactiveContact.Deactivate();
 
         var result = _exporter.ExportToCsv([activeContact, inactiveContact]);
@@ -29,9 +29,9 @@ public sealed class ContactExporterTests
         var lines = text.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
 
         lines.Should().HaveCount(3);
-        lines[0].Should().Be("Nome;E-mail;Telefone;Status;Criado em;Atualizado em");
-        lines[1].Should().Contain("Maria Silva;maria@example.com;(11) 98765-4321;Ativo;");
-        lines[2].Should().Contain("\"João; \"\"Fixo\"\"\";joao@example.com;(21) 3456-7890;Inativo;");
+        lines[0].Should().Be("Nome;E-mail;Telefone;WhatsApp;Status;Criado em;Atualizado em");
+        lines[1].Should().Contain("Maria Silva;maria@example.com;(11) 98765-4321;Sim;Ativo;");
+        lines[2].Should().Contain("\"João; \"\"Fixo\"\"\";joao@example.com;(21) 3456-7890;Não;Inativo;");
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public sealed class ContactExporterTests
     [Fact]
     public void ExportToExcel_ShouldGenerateValidXlsxWorkbookWithHeadersAndRows()
     {
-        var contact1 = new Contact("Maria Silva", "maria@example.com", "11987654321");
-        var contact2 = new Contact("Carlos Souza", "carlos@example.com", "2134567890");
+        var contact1 = new Contact("Maria Silva", "maria@example.com", "11987654321", hasWhatsApp: true);
+        var contact2 = new Contact("Carlos Souza", "carlos@example.com", "2134567890", hasWhatsApp: false);
         contact2.Deactivate();
 
         var result = _exporter.ExportToExcel([contact1, contact2]);
@@ -66,15 +66,18 @@ public sealed class ContactExporterTests
         ws.Cell(1, 1).GetString().Should().Be("Nome");
         ws.Cell(1, 2).GetString().Should().Be("E-mail");
         ws.Cell(1, 3).GetString().Should().Be("Telefone");
-        ws.Cell(1, 4).GetString().Should().Be("Status");
+        ws.Cell(1, 4).GetString().Should().Be("WhatsApp");
+        ws.Cell(1, 5).GetString().Should().Be("Status");
 
         ws.Cell(2, 1).GetString().Should().Be("Maria Silva");
         ws.Cell(2, 2).GetString().Should().Be("maria@example.com");
         ws.Cell(2, 3).GetString().Should().Be("(11) 98765-4321");
-        ws.Cell(2, 4).GetString().Should().Be("Ativo");
+        ws.Cell(2, 4).GetString().Should().Be("Sim");
+        ws.Cell(2, 5).GetString().Should().Be("Ativo");
 
         ws.Cell(3, 1).GetString().Should().Be("Carlos Souza");
         ws.Cell(3, 3).GetString().Should().Be("(21) 3456-7890");
-        ws.Cell(3, 4).GetString().Should().Be("Inativo");
+        ws.Cell(3, 4).GetString().Should().Be("Não");
+        ws.Cell(3, 5).GetString().Should().Be("Inativo");
     }
 }

@@ -12,11 +12,12 @@ public sealed partial class Contact
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
     public bool IsActive { get; private set; }
+    public bool HasWhatsApp { get; private set; }
 
     // Construtor para materialização pelo EF Core e Dapper
     private Contact() { }
 
-    public Contact(string name, string email, string phone)
+    public Contact(string name, string email, string phone, bool hasWhatsApp = false)
     {
         Id = Guid.NewGuid();
         SetName(name);
@@ -25,9 +26,10 @@ public sealed partial class Contact
         CreatedAt = DateTime.UtcNow;
         UpdatedAt = null;
         IsActive = true;
+        HasWhatsApp = hasWhatsApp;
     }
 
-    public void Update(string name, string email, string phone, bool? isActive = null)
+    public void Update(string name, string email, string phone, bool? isActive = null, bool? hasWhatsApp = null)
     {
         SetName(name);
         SetEmail(email);
@@ -36,6 +38,11 @@ public sealed partial class Contact
         if (isActive.HasValue)
         {
             IsActive = isActive.Value;
+        }
+
+        if (hasWhatsApp.HasValue)
+        {
+            HasWhatsApp = hasWhatsApp.Value;
         }
 
         UpdatedAt = DateTime.UtcNow;

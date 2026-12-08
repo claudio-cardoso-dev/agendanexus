@@ -67,7 +67,7 @@ public sealed class ContactService : IContactService
     {
         await _createValidator.ValidateAndThrowAsync(request, cancellationToken);
 
-        var contact = new Contact(request.Name, request.Email, request.Phone);
+        var contact = new Contact(request.Name, request.Email, request.Phone, request.HasWhatsApp);
 
         await _writeRepository.AddAsync(contact, cancellationToken);
         await _writeRepository.SaveChangesAsync(cancellationToken);
@@ -92,7 +92,7 @@ public sealed class ContactService : IContactService
             throw new ValidationException(validationResult.Errors);
         }
 
-        contact.Update(request.Name, request.Email, request.Phone, request.IsActive);
+        contact.Update(request.Name, request.Email, request.Phone, request.IsActive, request.HasWhatsApp);
 
         _writeRepository.Update(contact);
         await _writeRepository.SaveChangesAsync(cancellationToken);

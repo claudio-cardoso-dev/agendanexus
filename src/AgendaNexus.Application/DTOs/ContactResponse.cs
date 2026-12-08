@@ -7,4 +7,5 @@ public sealed record ContactResponse(
     string Phone,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
-    bool IsActive);
+    bool IsActive,
+    bool HasWhatsApp);

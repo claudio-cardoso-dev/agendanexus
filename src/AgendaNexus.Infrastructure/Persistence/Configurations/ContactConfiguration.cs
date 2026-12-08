@@ -46,6 +46,11 @@ public sealed class ContactConfiguration : IEntityTypeConfiguration<Contact>
             .HasDefaultValue(true)
             .IsRequired();
 
+        builder.Property(c => c.HasWhatsApp)
+            .HasColumnName("has_whatsapp")
+            .HasDefaultValue(false)
+            .IsRequired();
+
         builder.HasIndex(c => c.Email)
             .IsUnique()
             .HasDatabaseName("ux_contacts_email");

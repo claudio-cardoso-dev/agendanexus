@@ -123,7 +123,7 @@ public sealed class ContactServiceTests
     [Fact]
     public async Task CreateAsync_ShouldPersistWithEfCoreRepositoryAndReturnMappedResponse()
     {
-        var request = new CreateContactRequest("Carlos Almeida", "Carlos@Example.com", "(11) 98888-7777");
+        var request = new CreateContactRequest("Carlos Almeida", "Carlos@Example.com", "(11) 98888-7777", HasWhatsApp: true);
 
         var response = await _service.CreateAsync(request);
 
@@ -132,6 +132,7 @@ public sealed class ContactServiceTests
         response.Email.Should().Be("carlos@example.com");
         response.Phone.Should().Be("11988887777");
         response.IsActive.Should().BeTrue();
+        response.HasWhatsApp.Should().BeTrue();
         response.UpdatedAt.Should().BeNull();
 
         _writeRepositoryMock.Verify(r => r.AddAsync(It.IsAny<Contact>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -201,7 +202,7 @@ public sealed class ContactServiceTests
             .Setup(r => r.GetByIdForUpdateAsync(existing.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existing);
 
-        var request = new UpdateContactRequest("Ana Maria", "ana.maria@example.com", "(11) 98765-4321", false);
+        var request = new UpdateContactRequest("Ana Maria", "ana.maria@example.com", "(11) 98765-4321", false, true);
 
         var updated = await _service.UpdateAsync(existing.Id, request);
 
@@ -209,6 +210,7 @@ public sealed class ContactServiceTests
         updated.Email.Should().Be("ana.maria@example.com");
         updated.Phone.Should().Be("11987654321");
         updated.IsActive.Should().BeFalse();
+        updated.HasWhatsApp.Should().BeTrue();
         updated.UpdatedAt.Should().NotBeNull();
 
         _writeRepositoryMock.Verify(r => r.Update(existing), Times.Once);
