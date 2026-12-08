@@ -32,7 +32,7 @@ services:
       Swagger__Enabled: "true"
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=agendanexus;Username=postgres;Password=postgres_dev_password
     ports:
-      - "5212:8080"
+      - "5000:8080"
 
 volumes:
   agendanexus_pgdata:
