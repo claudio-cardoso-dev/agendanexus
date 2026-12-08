@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using AgendaNexus.Domain.Common;
 using AgendaNexus.Domain.Entities;
 using AgendaNexus.Domain.Interfaces;
@@ -10,7 +11,7 @@ namespace AgendaNexus.Infrastructure.Repositories;
 /// <summary>
 /// Repositório de leitura e paginação utilizando Dapper + PostgreSQL.
 /// </summary>
-public sealed class ContactReadRepository : IContactReadRepository
+public sealed partial class ContactReadRepository : IContactReadRepository
 {
     private readonly IDbConnectionFactory _connectionFactory;
 
@@ -56,7 +57,7 @@ public sealed class ContactReadRepository : IContactReadRepository
             var trimmedSearch = filter.Search.Trim();
             parameters.Add("Search", $"%{trimmedSearch}%");
 
-            var phoneDigits = Contact.NormalizePhone(trimmedSearch);
+            var phoneDigits = ExtractPhoneSearchDigits(trimmedSearch);
             if (!string.IsNullOrEmpty(phoneDigits))
             {
                 parameters.Add("PhoneSearch", $"%{phoneDigits}%");
@@ -157,4 +158,24 @@ public sealed class ContactReadRepository : IContactReadRepository
             "isactive" => "is_active",
             _ => "name"
         };
+
+    /// <summary>
+    /// Extrai dígitos para busca por telefone somente quando o termo contém apenas dígitos
+    /// e caracteres de formatação telefônica (evitando falso positivo em buscas como "maria 2").
+    /// </summary>
+    public static string? ExtractPhoneSearchDigits(string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return null;
+
+        var trimmed = search.Trim();
+        if (!PhoneSearchPattern().IsMatch(trimmed))
+            return null;
+
+        var digits = Contact.NormalizePhone(trimmed);
+        return string.IsNullOrEmpty(digits) ? null : digits;
+    }
+
+    [GeneratedRegex(@"^\+?[\d\s().-]+$")]
+    private static partial Regex PhoneSearchPattern();
 }
