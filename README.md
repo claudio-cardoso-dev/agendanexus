@@ -1,114 +1,286 @@
 # Agenda Nexus
 
-API REST em **.NET 8** para gerenciamento de contatos, estruturada em **Clean Architecture** com 4 projetos (`Domain`, `Application`, `Infrastructure` e `API`), utilizando **Entity Framework Core + PostgreSQL** para escrita e **Dapper** para leitura e paginação.
+![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Vue 3](https://img.shields.io/badge/Vue-3.5-4FC08D?logo=vue.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
+![PrimeVue](https://img.shields.io/badge/PrimeVue-4.3-10B981)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-## Arquitetura da Solução
+Sistema completo de gerenciamento de contatos (**CRUD**) construído com backend em **.NET 8** seguindo **Clean Architecture** (EF Core + PostgreSQL para escrita e Dapper para leitura/paginação) e frontend SPA em **Vue 3 + Vite + TypeScript + Axios + PrimeVue**, totalmente conteinerizado com **Docker Compose**.
 
-```text
-AgendaNexus.sln
-├── src/
-│   ├── AgendaNexus.Domain          # Entidade Contact, exceções de domínio, PagedResult e contratos de repositório
-│   ├── AgendaNexus.Application     # DTOs, AutoMapper, FluentValidation e ContactService
-│   ├── AgendaNexus.Infrastructure  # EF Core (Npgsql) para escrita, Dapper para leitura/paginação e Migrations
-│   └── AgendaNexus.API             # ContactsController, Swagger (OpenAPI) e GlobalExceptionMiddleware
-├── tests/
-│   └── AgendaNexus.Tests           # Testes unitários (xUnit, Moq e FluentAssertions)
-├── frontend/                       # SPA em Vue 3 + Vite + TypeScript + Axios + PrimeVue
-├── .config/dotnet-tools.json       # Manifesto local do dotnet-ef 8.0.11
-└── docker-compose.yml              # Container PostgreSQL 16 para desenvolvimento local
+---
+
+## Sumário
+
+1. [Arquitetura do Projeto](#arquitetura-do-projeto)
+2. [Regras de Negócio Implementadas](#regras-de-negócio-implementadas)
+3. [Endpoints da API](#endpoints-da-api)
+4. [Como Subir o Projeto via Docker](#como-subir-o-projeto-via-docker)
+5. [Como Rodar os Testes](#como-rodar-os-testes)
+6. [Desenvolvimento Local (sem Docker para App)](#desenvolvimento-local-sem-docker-para-app)
+7. [Boas Práticas para Deploy na Hostinger](#boas-práticas-para-deploy-na-hostinger)
+
+---
+
+## Arquitetura do Projeto
+
+O sistema adota **Clean Architecture** no backend com separação explícita de responsabilidades entre operações de escrita e leitura (**CQRS-lite**), além de uma SPA fortemente componentizada no frontend.
+
+```mermaid
+flowchart LR
+    Browser["Navegador"] --> FE["Frontend\nVue 3 + PrimeVue\n(Nginx :8080)"]
+    FE -->|HTTP JSON / Axios| API["AgendaNexus.API\nControllers + Swagger +\nGlobalExceptionMiddleware (:5000)"]
+    API --> APP["AgendaNexus.Application\nContactService + AutoMapper +\nFluentValidation"]
+    APP --> DOM["AgendaNexus.Domain\nEntidade Contact + Exceções +\nInterfaces"]
+    APP --> WRITE["IContactWriteRepository\n(EF Core + Npgsql)"]
+    APP --> READ["IContactReadRepository\n(Dapper + SQL Parametrizado)"]
+    WRITE --> PG[("PostgreSQL 16\nTabela contacts")]
+    READ --> PG
 ```
 
-### Separação de Responsabilidades (Escrita vs. Leitura)
+### Estrutura de Diretórios
 
-- **Escrita (`IContactWriteRepository` -> EF Core + PostgreSQL)**: inserção, atualização, ativação/desativação e exclusão com rastreamento de entidades, mapeamento Fluent API (`ContactConfiguration`) e índices únicos em `email` e `phone`.
-- **Leitura e Paginação (`IContactReadRepository` -> Dapper + PostgreSQL)**: consultas SQL parametrizadas de alta performance, paginação em ida única ao banco (`QueryMultipleAsync`), busca case-insensitive (`ILIKE`) por nome, e-mail ou telefone, ordenação segura por whitelist e verificação otimizada de duplicidade (`SELECT EXISTS`).
+```text
+AgendaNexus/
+├── AgendaNexus.sln                     # Solução .NET 8
+├── Dockerfile                          # Build multi-stage da API (.NET 8 non-root)
+├── docker-compose.yml                  # Orquestração completa: PostgreSQL + API + Frontend
+├── src/
+│   ├── AgendaNexus.Domain/             # Entidade Contact, exceções de domínio, PagedResult e contratos
+│   ├── AgendaNexus.Application/        # DTOs, AutoMapper (ContactProfile), FluentValidation e ContactService
+│   ├── AgendaNexus.Infrastructure/     # AgendaNexusDbContext, ContactConfiguration, Migrations, EF Core e Dapper
+│   └── AgendaNexus.API/                # ContactsController, Swagger (OpenAPI), CORS e GlobalExceptionMiddleware
+├── tests/
+│   └── AgendaNexus.Tests/              # 71 testes unitários (xUnit, Moq e FluentAssertions)
+└── frontend/                           # SPA Vue 3 + Vite + TypeScript + Axios + PrimeVue
+    ├── Dockerfile                      # Build multi-stage Node 22 -> Nginx 1.27 Alpine
+    ├── nginx.conf                      # Configuração SPA com Gzip, cache de assets e headers de segurança
+    └── src/
+        ├── App.vue                     # Orquestração geral com Toast e ConfirmDialog do PrimeVue
+        ├── components/
+        │   ├── ContactTable.vue        # Tabela paginada server-side, busca com debounce, filtro e ações
+        │   └── ContactModal.vue        # Modal de criação/edição com máscara de telefone BR e validação
+        ├── services/                   # Instância Axios (api.ts) e contactService.ts
+        ├── types/                      # Contratos TypeScript espelhados da API
+        └── utils/                      # Máscara de telefone BR, formatação pt-BR e validadores
+```
 
-## Regras de Validação (FluentValidation)
+### Separação de Persistência (EF Core vs. Dapper)
 
-- **Nome (`Name`)**: obrigatório, mínimo de 3 caracteres e máximo de 150 caracteres (após `Trim`).
-- **E-mail (`Email`)**: obrigatório, formato válido com domínio/TLD, normalizado para minúsculas e único na base.
-- **Telefone (`Phone`)**: obrigatório, telefone brasileiro válido com DDD oficial (ANATEL) — fixo (10 dígitos, iniciando de 2 a 5) ou celular (11 dígitos com 9º dígito), aceitando formatos com ou sem máscara e prefixo `+55`, normalizado para dígitos e único na base.
-- **Duplicidade**: verificada de forma assíncrona no `CreateContactRequestValidator` e no `UpdateContactRequestValidator` (ignorando o próprio `Id` na atualização), além de protegida por índices únicos `ux_contacts_email` e `ux_contacts_phone` no PostgreSQL.
+- **Escrita (`ContactWriteRepository` — Entity Framework Core + Npgsql)**: gerencia inserção, atualização, ativação/desativação e exclusão com rastreamento de alterações, mapeamento Fluent API (`ContactConfiguration`), controle de schema via Migrations e restrições únicas no banco.
+- **Leitura e Paginação (`ContactReadRepository` — Dapper)**: executa SQL parametrizado diretamente sobre `NpgsqlConnection`, usando `QueryMultipleAsync` para obter a contagem total e a página solicitada em uma única viagem ao banco (`OFFSET`/`LIMIT`), busca case-insensitive com `ILIKE`, ordenação segura via whitelist (proteção contra SQL Injection) e consultas `SELECT EXISTS` otimizadas pelos índices únicos.
 
-## Tratamento Global de Exceções
+---
 
-O `GlobalExceptionMiddleware` intercepta exceções não tratadas e retorna respostas padronizadas em **RFC 7807 (`application/problem+json`)** com `traceId`:
+## Regras de Negócio Implementadas
 
-| Exceção | Status HTTP |
-| --- | --- |
-| `ValidationException` (campos inválidos) | `400 Bad Request` |
-| `ValidationException` (duplicidade de e-mail/telefone) | `409 Conflict` |
-| `DomainException` | `400 Bad Request` |
-| `NotFoundException` | `404 Not Found` |
-| `ConflictException` / Unique Violation (`23505`) | `409 Conflict` |
-| Exceções não tratadas | `500 Internal Server Error` |
+### Entidade `Contact`
+
+| Campo | Tipo (.NET / PostgreSQL) | Descrição |
+| --- | --- | --- |
+| `Id` | `Guid` / `uuid` | Identificador único gerado no domínio |
+| `Name` | `string` / `varchar(150)` | Nome completo (mínimo 3 caracteres, normalizado com `Trim`) |
+| `Email` | `string` / `varchar(254)` | E-mail normalizado em minúsculas, único (`ux_contacts_email`) |
+| `Phone` | `string` / `varchar(20)` | Telefone brasileiro normalizado para 10 ou 11 dígitos, único (`ux_contacts_phone`) |
+| `CreatedAt` | `DateTime` / `timestamptz` | Data/hora UTC de criação |
+| `UpdatedAt` | `DateTime?` / `timestamptz` | Data/hora UTC da última atualização (`null` na criação) |
+| `IsActive` | `bool` / `boolean` | Status ativo/inativo do contato (padrão `true`) |
+
+### Validações (FluentValidation + Frontend)
+
+1. **Nome**: obrigatório, mínimo de **3 caracteres** e máximo de **150 caracteres** (desconsiderando espaços nas extremidades).
+2. **E-mail**: obrigatório, formato válido com domínio e TLD (`nome@dominio.com`), até **254 caracteres**, normalizado para minúsculas.
+3. **Telefone Brasileiro**: obrigatório, aceita entradas com ou sem máscara e com prefixo `+55` (ex.: `(11) 98765-4321`, `+55 21 99876-5432`, `(11) 3456-7890`, `31987654321`), validando:
+   - Os **67 DDDs oficiais da ANATEL**;
+   - **Celular (11 dígitos)**: obrigatoriamente inicia com o dígito `9` seguido de dígito `1-9`;
+   - **Fixo (10 dígitos)**: inicia entre `2` e `5` após o DDD;
+   - Rejeição de sequências de dígitos repetidos (ex.: `(11) 99999-9999`).
+4. **Prevenção de Duplicidade em Duas Camadas**:
+   - **Camada de Aplicação (FluentValidation + Dapper)**: verifica de forma assíncrona se já existe contato com o mesmo e-mail ou telefone normalizado. Na atualização (`PUT /api/contacts/{id}`), o `Id` do próprio contato é repassado via `ValidationContext` para permitir salvar sem falso conflito.
+   - **Camada de Banco de Dados (PostgreSQL)**: índices únicos `ux_contacts_email` e `ux_contacts_phone` protegem contra concorrência (*race conditions*), convertendo violações `23505` em `409 Conflict`.
+5. **Parâmetros de Consulta**: `PageNumber >= 1`, `PageSize` entre `1` e `100` e `SortBy` restrito à whitelist (`name`, `email`, `createdAt`, `updatedAt`, `isActive`).
+
+### Tratamento Global de Exceções (`GlobalExceptionMiddleware`)
+
+Todas as exceções não tratadas são convertidas em respostas **RFC 7807 (`application/problem+json`)** com `traceId`:
+
+| Cenário / Exceção | HTTP Status | Comportamento |
+| --- | --- | --- |
+| `ValidationException` (campos inválidos) | `400 Bad Request` | Retorna `errors` agrupado por propriedade |
+| `ValidationException` (duplicidade de e-mail/telefone) | `409 Conflict` | Retorna `errors` indicando o campo duplicado |
+| `DomainException` | `400 Bad Request` | Regra de domínio violada |
+| `NotFoundException` | `404 Not Found` | Contato não encontrado |
+| `ConflictException` / `PostgresException (23505)` | `409 Conflict` | Violação de unicidade |
+| Exceções inesperadas | `500 Internal Server Error` | Oculta detalhes técnicos em `Production` |
+
+---
 
 ## Endpoints da API
 
-Base URL local: `http://localhost:5000` (Swagger UI em `/swagger`)
+URL padrão via Docker: `http://localhost:5000` (Swagger UI em `http://localhost:5000/swagger`)
 
-| Método | Rota | Descrição |
-| --- | --- | --- |
-| `GET` | `/api/contacts` | Lista contatos paginados (`pageNumber`, `pageSize`, `search`, `isActive`, `sortBy`, `sortDescending`) |
-| `GET` | `/api/contacts/{id}` | Busca contato por ID (UUID) |
-| `POST` | `/api/contacts` | Cria um novo contato |
-| `PUT` | `/api/contacts/{id}` | Atualiza os dados de um contato |
-| `PATCH` | `/api/contacts/{id}/activate` | Ativa um contato (`IsActive = true`) |
-| `PATCH` | `/api/contacts/{id}/deactivate` | Desativa um contato (`IsActive = false`) |
-| `DELETE` | `/api/contacts/{id}` | Remove um contato |
+| Método | Rota | Descrição | Retornos |
+| --- | --- | --- | --- |
+| `GET` | `/api/contacts` | Lista paginada (`pageNumber`, `pageSize`, `search`, `isActive`, `sortBy`, `sortDescending`) | `200`, `400` |
+| `GET` | `/api/contacts/{id}` | Busca contato por UUID | `200`, `404` |
+| `POST` | `/api/contacts` | Cria um novo contato | `201`, `400`, `409` |
+| `PUT` | `/api/contacts/{id}` | Atualiza nome, e-mail, telefone e status (`isActive`) | `200`, `400`, `404`, `409` |
+| `PATCH` | `/api/contacts/{id}/activate` | Ativa um contato (`IsActive = true`) | `204`, `404` |
+| `PATCH` | `/api/contacts/{id}/deactivate` | Desativa um contato (`IsActive = false`) | `204`, `404` |
+| `DELETE` | `/api/contacts/{id}` | Remove um contato permanentemente | `204`, `404` |
 
-## Como Executar Localmente
+### Exemplo de Requisição (`POST /api/contacts`)
 
-### 1. Pré-requisitos
+```json
+{
+  "name": "Maria Silva",
+  "email": "maria.silva@example.com",
+  "phone": "(11) 98765-4321"
+}
+```
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (ou SDK superior com runtime .NET 8)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) ou instância local do PostgreSQL 16+
+### Exemplo de Erro de Duplicidade (`409 Conflict`)
 
-### 2. Subir a stack completa (API + PostgreSQL) com Docker Compose
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+  "title": "Conflito de unicidade.",
+  "status": 409,
+  "detail": "Já existe um contato cadastrado com o e-mail ou telefone informado.",
+  "instance": "/api/contacts",
+  "errors": {
+    "Email": ["Já existe um contato cadastrado com este e-mail."]
+  },
+  "traceId": "0HNQKNGJ0GNUC:00000003"
+}
+```
+
+---
+
+## Como Subir o Projeto via Docker
+
+### Pré-requisitos
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ou Docker Engine + Docker Compose v2 no Linux)
+
+### Subir toda a stack (PostgreSQL + API + Frontend)
+
+Na raiz do repositório, execute:
 
 ```bash
 docker compose up -d --build
 ```
 
-Ou construir/executar apenas a imagem da API via `Dockerfile`:
+O `docker-compose.yml` realiza automaticamente:
+1. Inicialização do **PostgreSQL 16** com healthcheck e volume persistente (`agendanexus_pgdata`).
+2. Build multi-stage e inicialização da **API .NET 8**, aplicando automaticamente as migrations do EF Core no banco (`Database__ApplyMigrationsOnStartup=true`).
+3. Build multi-stage da **SPA Vue 3 + PrimeVue** servida pelo **Nginx** conectada à API.
+
+### URLs de Acesso
+
+| Serviço | URL |
+| --- | --- |
+| **Frontend (Vue 3 + PrimeVue)** | `http://localhost:8080` |
+| **API / Swagger UI** | `http://localhost:5000/swagger` |
+| **API REST (Contatos)** | `http://localhost:5000/api/contacts` |
+| **PostgreSQL 16** | `localhost:5433` (`db: agendanexus`, `user: postgres`) |
+
+### Comandos Úteis do Docker Compose
 
 ```bash
-docker build -t agendanexus-api:latest .
-docker run -p 5212:8080 -e ConnectionStrings__DefaultConnection="Host=host.docker.internal;Port=5433;Database=agendanexus;Username=postgres;Password=postgres_dev_password" -e Swagger__Enabled=true agendanexus-api:latest
+# Ver status dos containers
+docker compose ps
+
+# Acompanhar logs em tempo real
+docker compose logs -f api frontend
+
+# Parar os containers mantendo os dados do banco
+docker compose down
+
+# Parar e remover também o volume de dados do PostgreSQL
+docker compose down -v
 ```
 
-### 3. Restaurar ferramentas locais e aplicar Migrations
+### Variáveis de Ambiente Opcionais (`.env` na raiz)
+
+Você pode sobrescrever portas, credenciais e URL da API criando um arquivo `.env` na raiz (não versionado):
+
+```env
+POSTGRES_DB=agendanexus
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=sua_senha_forte
+POSTGRES_PORT=5433
+API_PORT=5000
+FRONTEND_PORT=8080
+VITE_API_BASE_URL=http://localhost:5000/api
+SWAGGER_ENABLED=true
+APPLY_MIGRATIONS_ON_STARTUP=true
+```
+
+---
+
+## Como Rodar os Testes
+
+### Testes Unitários do Backend (.NET 8 — xUnit + Moq + FluentAssertions)
+
+A suíte [AgendaNexus.Tests](tests/AgendaNexus.Tests/AgendaNexus.Tests.csproj) contém **71 testes unitários** cobrindo:
+- **Domain** (`ContactTests`): normalização de nome/e-mail/telefone BR, `Update`, `Activate`, `Deactivate` e `DomainException`.
+- **Application / Services** (`ContactServiceTests`): todos os 7 métodos do `ContactService` (`GetPagedAsync`, `GetByIdAsync`, `CreateAsync`, `UpdateAsync`, `ActivateAsync`, `DeactivateAsync`, `DeleteAsync`) — cenários de sucesso, erros de validação, duplicidade de e-mail/telefone, contato não encontrado e validação do mapeamento do `AutoMapper`.
+- **Application / Validators** (`ContactValidatorsTests`): `CreateContactRequestValidator`, `UpdateContactRequestValidator` (com exclusão do próprio `Id`) e `ContactQueryParametersValidator`.
+- **API / Middleware** (`GlobalExceptionMiddlewareTests`): mapeamento para `400`, `404`, `409` e `500` (Development vs. Production).
 
 ```bash
+# Executar toda a suíte
+dotnet test AgendaNexus.sln
+
+# Executar com saída detalhada por teste
+dotnet test AgendaNexus.sln --verbosity normal
+
+# Filtrar apenas testes do ContactService ou dos validadores
+dotnet test AgendaNexus.sln --filter "FullyQualifiedName~ContactServiceTests"
+dotnet test AgendaNexus.sln --filter "FullyQualifiedName~ContactValidatorsTests"
+```
+
+### Verificação de Tipos e Build do Frontend (Vue 3 + TypeScript)
+
+```bash
+cd frontend
+npm ci
+npm run typecheck
+npm run build
+```
+
+---
+
+## Desenvolvimento Local (sem Docker para App)
+
+Caso queira rodar a API e o Frontend com *hot reload* mantendo apenas o PostgreSQL no Docker:
+
+```bash
+# 1. Subir somente o PostgreSQL
+docker compose up -d postgres
+
+# 2. Restaurar dotnet-ef local e aplicar migrations
 dotnet tool restore
 dotnet ef database update --project src/AgendaNexus.Infrastructure --startup-project src/AgendaNexus.API
-```
 
-### 4. Executar a API localmente sem Docker (opcional)
+# 3. Rodar a API (.NET 8) em http://localhost:5000
+dotnet run --project src/AgendaNexus.API --launch-profile http
 
-```bash
-dotnet run --project src/AgendaNexus.API
-```
-
-Acesse o Swagger UI na URL exibida no console (ex.: `http://localhost:5212/swagger` ou porta configurada em `launchSettings.json`). PostgreSQL sobe na porta `5433` pelo `docker-compose.yml`.
-
-### 5. Executar o Frontend (Vue 3 + PrimeVue)
-
-```bash
+# 4. Em outro terminal, rodar o Frontend (Vite) em http://localhost:5173
 cd frontend
 npm install
 npm run dev
 ```
 
-Acesse a interface em `http://localhost:5173` (consome `http://localhost:5000/api/contacts`, configurável via `VITE_API_BASE_URL`).
+---
 
-### 6. Executar Testes Automatizados
+## Boas Práticas para Deploy na Hostinger
 
-```bash
-dotnet test AgendaNexus.sln
-```
-
-## Dica para Hospedagem (Hostinger)
-
-- **Backend (.NET 8 + PostgreSQL)**: utilize uma **VPS Linux da Hostinger** com `docker compose up -d --build` atrás de **Nginx** com HTTPS (Let's Encrypt), pois a hospedagem compartilhada tradicional não executa ASP.NET Core nem PostgreSQL.
-- **Frontend (Vue 3)**: o build estático (`cd frontend && npm run build` -> pasta `frontend/dist`) pode ser servido tanto pelo próprio **Nginx da VPS** quanto em uma **hospedagem compartilhada / static hosting da Hostinger**, bastando definir `VITE_API_BASE_URL` apontando para o domínio HTTPS da API e incluir o domínio do frontend em `Cors:AllowedOrigins`.
+- **Backend (.NET 8 + PostgreSQL)**: por utilizar binários ASP.NET Core e PostgreSQL, o deploy deve ser feito em uma **VPS Linux da Hostinger** com Docker e Docker Compose atrás de um proxy reverso **Nginx** com HTTPS (Let's Encrypt). Planos de hospedagem compartilhada tradicionais (PHP/MySQL) não executam .NET nem PostgreSQL.
+- **Segurança em Produção**:
+  - Defina `ASPNETCORE_ENVIRONMENT=Production`, `SWAGGER_ENABLED=false` e uma senha forte para `POSTGRES_PASSWORD` via arquivo `.env` na VPS.
+  - Restrinja `Cors:AllowedOrigins` exclusivamente ao domínio HTTPS do frontend.
+  - Não exponha a porta do PostgreSQL (`5433`) publicamente no firewall (`ufw`); mantenha o banco acessível apenas na rede interna `agendanexus-network`.
+- **Frontend (Vue 3)**: pode subir junto na VPS pelo próprio `docker-compose.yml` (definindo `VITE_API_BASE_URL=https://api.seudominio.com/api`) ou ser publicado como site estático (`frontend/dist`) em hospedagem compartilhada da Hostinger.
