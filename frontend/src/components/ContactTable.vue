@@ -335,9 +335,9 @@ function getInitials(name: string): string {
         </div>
       </template>
 
-      <Column selection-mode="multiple" header-style="width: 3rem" />
+      <Column selection-mode="multiple" header-style="width: 2.75rem" />
 
-      <Column field="name" header="Contato" sortable style="min-width: 15rem">
+      <Column field="name" header="Contato" sortable header-style="min-width: 11rem">
         <template #body="{ data }">
           <div class="contact-name-cell">
             <span class="contact-avatar" :class="{ inactive: !data.isActive }">
@@ -345,19 +345,26 @@ function getInitials(name: string): string {
             </span>
             <div class="contact-name-meta">
               <span class="contact-name">{{ data.name }}</span>
-              <span class="contact-email-mobile">{{ data.email }}</span>
+              <a :href="`mailto:${data.email}`" class="contact-email-mobile">{{ data.email }}</a>
             </div>
           </div>
         </template>
       </Column>
 
-      <Column field="email" header="E-mail" sortable style="min-width: 15rem">
+      <Column
+        field="email"
+        header="E-mail"
+        sortable
+        class="col-email"
+        header-class="col-email"
+        header-style="min-width: 12rem"
+      >
         <template #body="{ data }">
           <a :href="`mailto:${data.email}`" class="email-link">{{ data.email }}</a>
         </template>
       </Column>
 
-      <Column field="phone" header="Telefone" style="min-width: 15.5rem">
+      <Column field="phone" header="Telefone" header-style="min-width: 10.5rem">
         <template #body="{ data }">
           <div class="phone-cell">
             <span class="phone-badge">
@@ -380,7 +387,7 @@ function getInitials(name: string): string {
         </template>
       </Column>
 
-      <Column field="isActive" header="Status" sortable style="min-width: 7.5rem">
+      <Column field="isActive" header="Status" sortable header-style="width: 6.25rem">
         <template #body="{ data }">
           <Tag
             :value="data.isActive ? 'Ativo' : 'Inativo'"
@@ -390,13 +397,25 @@ function getInitials(name: string): string {
         </template>
       </Column>
 
-      <Column field="createdAt" header="Criado em" sortable style="min-width: 10.5rem">
+      <Column
+        field="createdAt"
+        header="Criado em"
+        sortable
+        class="col-created-at"
+        header-class="col-created-at"
+        header-style="width: 9.25rem"
+      >
         <template #body="{ data }">
           <span class="date-text">{{ formatDateTimePtBr(data.createdAt) }}</span>
         </template>
       </Column>
 
-      <Column header="Ações" :exportable="false" style="min-width: 10rem; text-align: right">
+      <Column
+        header="Ações"
+        :exportable="false"
+        header-style="width: 7.75rem"
+        body-style="text-align: right"
+      >
         <template #body="{ data }">
           <div class="row-actions">
             <Button
@@ -546,9 +565,20 @@ function getInitials(name: string): string {
   background: linear-gradient(135deg, #64748b, #94a3b8);
 }
 
+.table-card :deep(.p-datatable-thead > tr > th) {
+  padding: 0.75rem 0.75rem;
+  white-space: nowrap;
+}
+
+.table-card :deep(.p-datatable-tbody > tr > td) {
+  padding: 0.7rem 0.75rem;
+  vertical-align: middle;
+}
+
 .contact-name-meta {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .contact-name {
@@ -560,11 +590,14 @@ function getInitials(name: string): string {
   display: none;
   font-size: 0.8rem;
   color: #64748b;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .email-link {
   color: #334155;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .email-link:hover {
@@ -576,14 +609,15 @@ function getInitials(name: string): string {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.55rem;
+  gap: 0.45rem;
 }
 
 .phone-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: #1e293b;
 }
 
@@ -595,14 +629,15 @@ function getInitials(name: string): string {
 .whatsapp-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
   background: #ffffff;
   color: #0f172a;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
@@ -621,16 +656,18 @@ function getInitials(name: string): string {
 }
 
 .date-text {
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   color: #475569;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .row-actions {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.15rem;
+  white-space: nowrap;
+  gap: 0.1rem;
 }
 
 .empty-state {
@@ -662,18 +699,40 @@ function getInitials(name: string): string {
   font-size: 0.92rem;
 }
 
+@media (max-width: 1080px) {
+  .table-card :deep(.col-created-at) {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .table-card :deep(.col-email) {
+    display: none;
+  }
+
+  .contact-email-mobile {
+    display: inline;
+  }
+}
+
 @media (max-width: 768px) {
   .table-toolbar {
     padding: 1rem;
   }
 
+  .bulk-bar {
+    padding: 0.75rem 1rem;
+  }
+
   .toolbar-actions {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: flex-end;
   }
 
-  .contact-email-mobile {
-    display: inline;
+  .table-card :deep(.p-datatable-thead > tr > th),
+  .table-card :deep(.p-datatable-tbody > tr > td) {
+    padding: 0.6rem 0.5rem;
   }
 }
 </style>

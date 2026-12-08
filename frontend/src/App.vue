@@ -511,7 +511,7 @@ onMounted(() => {
 }
 
 .header-inner {
-  max-width: 1200px;
+  max-width: 1400px;
   margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
@@ -582,7 +582,7 @@ onMounted(() => {
 }
 
 .app-main {
-  max-width: 1200px;
+  max-width: 1400px;
   width: 100%;
   margin: -2.75rem auto 2.5rem;
   padding: 0 1.5rem;
@@ -591,11 +591,11 @@ onMounted(() => {
 
 @media (max-width: 640px) {
   .app-header {
-    padding: 1.25rem 1rem 3.5rem;
+    padding: 1.25rem 0.85rem 3.5rem;
   }
 
   .app-main {
-    padding: 0 1rem;
+    padding: 0 0.75rem;
   }
 
   .header-stats {
