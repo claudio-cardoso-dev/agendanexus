@@ -8,13 +8,14 @@ namespace AgendaNexus.Tests.Infrastructure;
 
 public sealed class ContactExporterTests
 {
+    private static readonly Guid OwnerUserId = Guid.NewGuid();
     private readonly ContactExporter _exporter = new();
 
     [Fact]
     public void ExportToCsv_ShouldIncludeUtf8BomHeadersAndFormattedContacts()
     {
-        var activeContact = new Contact("Maria Silva", "maria@example.com", "11987654321", hasWhatsApp: true);
-        var inactiveContact = new Contact("João; \"Fixo\"", "joao@example.com", "2134567890", hasWhatsApp: false);
+        var activeContact = new Contact(OwnerUserId, "Maria Silva", "maria@example.com", "11987654321", hasWhatsApp: true);
+        var inactiveContact = new Contact(OwnerUserId, "João; \"Fixo\"", "joao@example.com", "2134567890", hasWhatsApp: false);
         inactiveContact.Deactivate();
 
         var result = _exporter.ExportToCsv([activeContact, inactiveContact]);
@@ -22,7 +23,6 @@ public sealed class ContactExporterTests
         result.ContentType.Should().Be("text/csv; charset=utf-8");
         result.FileName.Should().StartWith("contatos-").And.EndWith(".csv");
 
-        // Verifica BOM UTF-8 (EF BB BF)
         result.Content.Take(3).Should().Equal(0xEF, 0xBB, 0xBF);
 
         var text = Encoding.UTF8.GetString(result.Content, 3, result.Content.Length - 3);
@@ -37,7 +37,7 @@ public sealed class ContactExporterTests
     [Fact]
     public void ExportToCsv_ShouldProtectAgainstCsvFormulaInjection()
     {
-        var contact = new Contact("=HYPERLINK(\"http://evil\")", "safe@example.com", "11987654321");
+        var contact = new Contact(OwnerUserId, "=HYPERLINK(\"http://evil\")", "safe@example.com", "11987654321");
 
         var result = _exporter.ExportToCsv([contact]);
         var text = Encoding.UTF8.GetString(result.Content, 3, result.Content.Length - 3);
@@ -48,8 +48,8 @@ public sealed class ContactExporterTests
     [Fact]
     public void ExportToExcel_ShouldGenerateValidXlsxWorkbookWithHeadersAndRows()
     {
-        var contact1 = new Contact("Maria Silva", "maria@example.com", "11987654321", hasWhatsApp: true);
-        var contact2 = new Contact("Carlos Souza", "carlos@example.com", "2134567890", hasWhatsApp: false);
+        var contact1 = new Contact(OwnerUserId, "Maria Silva", "maria@example.com", "11987654321", hasWhatsApp: true);
+        var contact2 = new Contact(OwnerUserId, "Carlos Souza", "carlos@example.com", "2134567890", hasWhatsApp: false);
         contact2.Deactivate();
 
         var result = _exporter.ExportToExcel([contact1, contact2]);

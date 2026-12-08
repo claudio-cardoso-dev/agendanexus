@@ -16,6 +16,10 @@ public sealed class ContactAuditLogConfiguration : IEntityTypeConfiguration<Cont
             .HasColumnName("id")
             .ValueGeneratedNever();
 
+        builder.Property(a => a.UserId)
+            .HasColumnName("user_id")
+            .IsRequired();
+
         builder.Property(a => a.ContactId)
             .HasColumnName("contact_id")
             .IsRequired();
@@ -50,8 +54,14 @@ public sealed class ContactAuditLogConfiguration : IEntityTypeConfiguration<Cont
             .HasColumnType("timestamp with time zone")
             .IsRequired();
 
-        builder.HasIndex(a => a.OccurredAt)
-            .HasDatabaseName("ix_contact_audit_logs_occurred_at");
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(a => a.UserId)
+            .HasConstraintName("fk_contact_audit_logs_users_user_id")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(a => new { a.UserId, a.OccurredAt })
+            .HasDatabaseName("ix_contact_audit_logs_user_occurred_at");
 
         builder.HasIndex(a => a.ContactId)
             .HasDatabaseName("ix_contact_audit_logs_contact_id");

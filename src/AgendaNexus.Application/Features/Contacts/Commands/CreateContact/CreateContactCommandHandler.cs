@@ -25,7 +25,7 @@ public sealed class CreateContactCommandHandler : IRequestHandler<CreateContactC
 
     public async Task<ContactResponse> Handle(CreateContactCommand request, CancellationToken cancellationToken)
     {
-        var contact = new Contact(request.Name, request.Email, request.Phone, request.HasWhatsApp);
+        var contact = new Contact(request.UserId, request.Name, request.Email, request.Phone, request.HasWhatsApp);
 
         await _writeRepository.AddAsync(contact, cancellationToken);
         await _writeRepository.SaveChangesAsync(cancellationToken);
@@ -33,6 +33,7 @@ public sealed class CreateContactCommandHandler : IRequestHandler<CreateContactC
         await _eventPublisher.PublishAsync(
             new ContactIntegrationEvent(
                 Guid.NewGuid(),
+                request.UserId,
                 contact.Id,
                 "ContactCreated",
                 contact.Name,

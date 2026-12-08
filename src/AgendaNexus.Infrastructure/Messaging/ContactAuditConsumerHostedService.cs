@@ -143,6 +143,7 @@ public sealed class ContactAuditConsumerHostedService : BackgroundService
         var dbContext = scope.ServiceProvider.GetRequiredService<AgendaNexusDbContext>();
 
         var auditLog = new ContactAuditLog(
+            integrationEvent.UserId,
             integrationEvent.ContactId,
             integrationEvent.EventType,
             integrationEvent.ContactName,

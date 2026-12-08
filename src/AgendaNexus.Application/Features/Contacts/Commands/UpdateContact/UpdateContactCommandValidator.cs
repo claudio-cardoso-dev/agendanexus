@@ -9,6 +9,9 @@ public sealed class UpdateContactCommandValidator : AbstractValidator<UpdateCont
 {
     public UpdateContactCommandValidator(IContactReadRepository readRepository)
     {
+        RuleFor(x => x.UserId)
+            .NotEmpty().WithMessage("O usuário autenticado é obrigatório.");
+
         RuleFor(x => x.Id)
             .NotEmpty().WithMessage("O identificador do contato é obrigatório.");
 
@@ -27,6 +30,7 @@ public sealed class UpdateContactCommandValidator : AbstractValidator<UpdateCont
                 .WithMessage("O e-mail informado não é válido.")
             .MustAsync(async (command, email, cancellationToken) =>
                 !await readRepository.ExistsByEmailAsync(
+                    command.UserId,
                     Contact.NormalizeEmail(email),
                     command.Id,
                     cancellationToken))
@@ -40,6 +44,7 @@ public sealed class UpdateContactCommandValidator : AbstractValidator<UpdateCont
                 .WithMessage("O telefone deve ser um número brasileiro válido com DDD (ex: (11) 98765-4321 ou (11) 3456-7890).")
             .MustAsync(async (command, phone, cancellationToken) =>
                 !await readRepository.ExistsByPhoneAsync(
+                    command.UserId,
                     Contact.NormalizePhone(phone),
                     command.Id,
                     cancellationToken))

@@ -26,7 +26,7 @@ public sealed class UpdateContactCommandHandler : IRequestHandler<UpdateContactC
 
     public async Task<ContactResponse> Handle(UpdateContactCommand request, CancellationToken cancellationToken)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(request.Id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(request.UserId, request.Id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), request.Id);
 
         contact.Update(request.Name, request.Email, request.Phone, request.IsActive, request.HasWhatsApp);
@@ -37,6 +37,7 @@ public sealed class UpdateContactCommandHandler : IRequestHandler<UpdateContactC
         await _eventPublisher.PublishAsync(
             new ContactIntegrationEvent(
                 Guid.NewGuid(),
+                request.UserId,
                 contact.Id,
                 "ContactUpdated",
                 contact.Name,

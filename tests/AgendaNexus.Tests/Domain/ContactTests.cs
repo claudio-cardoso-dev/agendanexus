@@ -6,12 +6,15 @@ namespace AgendaNexus.Tests.Domain;
 
 public sealed class ContactTests
 {
+    private static readonly Guid OwnerUserId = Guid.NewGuid();
+
     [Fact]
     public void Constructor_ShouldCreateNormalizedActiveContact()
     {
-        var contact = new Contact("  Maria Silva  ", "  MARIA.Silva@Example.COM ", "+55 (11) 98765-4321", hasWhatsApp: true);
+        var contact = new Contact(OwnerUserId, "  Maria Silva  ", "  MARIA.Silva@Example.COM ", "+55 (11) 98765-4321", hasWhatsApp: true);
 
         contact.Id.Should().NotBeEmpty();
+        contact.UserId.Should().Be(OwnerUserId);
         contact.Name.Should().Be("Maria Silva");
         contact.Email.Should().Be("maria.silva@example.com");
         contact.Phone.Should().Be("11987654321");
@@ -22,9 +25,17 @@ public sealed class ContactTests
     }
 
     [Fact]
+    public void Constructor_ShouldThrowDomainException_WhenUserIdIsEmpty()
+    {
+        var act = () => new Contact(Guid.Empty, "Maria Silva", "maria@example.com", "11987654321");
+
+        act.Should().Throw<DomainException>();
+    }
+
+    [Fact]
     public void Constructor_ShouldThrowDomainException_WhenNameIsTooShort()
     {
-        var act = () => new Contact("Ab", "ab@example.com", "11987654321");
+        var act = () => new Contact(OwnerUserId, "Ab", "ab@example.com", "11987654321");
 
         act.Should().Throw<DomainException>()
             .WithMessage("*3 caracteres*");
@@ -33,7 +44,7 @@ public sealed class ContactTests
     [Fact]
     public void Update_ShouldNormalizeFieldsAndSetUpdatedAt()
     {
-        var contact = new Contact("Maria Silva", "maria@example.com", "11987654321");
+        var contact = new Contact(OwnerUserId, "Maria Silva", "maria@example.com", "11987654321");
 
         contact.Update("  João Pedro  ", "JOAO@EXAMPLE.COM", "(21) 3456-7890", isActive: false, hasWhatsApp: true);
 
@@ -48,7 +59,7 @@ public sealed class ContactTests
     [Fact]
     public void DeactivateAndActivate_ShouldToggleIsActiveAndUpdateTimestamp()
     {
-        var contact = new Contact("Ana Costa", "ana@example.com", "31987654321");
+        var contact = new Contact(OwnerUserId, "Ana Costa", "ana@example.com", "31987654321");
 
         contact.Deactivate();
         contact.IsActive.Should().BeFalse();

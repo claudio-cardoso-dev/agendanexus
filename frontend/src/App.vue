@@ -435,13 +435,23 @@ async function handleExport(format: ExportFormat) {
   }
 }
 
+function resetWorkspaceState() {
+  contacts.value = [];
+  totalRecords.value = 0;
+  selectedContacts.value = [];
+  auditLogs.value = [];
+  search.value = '';
+  statusFilter.value = 'all';
+  pageNumber.value = 1;
+  modalVisible.value = false;
+  auditModalVisible.value = false;
+}
+
 function handleSessionExpired() {
   if (!currentUser.value) return;
 
   currentUser.value = null;
-  contacts.value = [];
-  totalRecords.value = 0;
-  selectedContacts.value = [];
+  resetWorkspaceState();
 
   toast.add({
     severity: 'warn',
@@ -457,6 +467,7 @@ async function handleLogin(payload: LoginPayload) {
   try {
     const auth = await authService.login(payload);
     authStorage.save(auth);
+    resetWorkspaceState();
     currentUser.value = auth.user;
 
     toast.add({
@@ -481,6 +492,7 @@ async function handleRegister(payload: RegisterPayload) {
   try {
     const auth = await authService.register(payload);
     authStorage.save(auth);
+    resetWorkspaceState();
     currentUser.value = auth.user;
 
     toast.add({
@@ -524,10 +536,7 @@ function openAuditModal() {
 function handleLogout() {
   authStorage.clear();
   currentUser.value = null;
-  contacts.value = [];
-  totalRecords.value = 0;
-  selectedContacts.value = [];
-  modalVisible.value = false;
+  resetWorkspaceState();
 
   toast.add({
     severity: 'info',

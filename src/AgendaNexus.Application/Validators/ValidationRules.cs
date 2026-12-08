@@ -6,6 +6,7 @@ namespace AgendaNexus.Application.Validators;
 public static partial class ValidationRules
 {
     public const string ContactIdContextKey = "ContactId";
+    public const string UserIdContextKey = "UserId";
 
     private static readonly HashSet<string> ValidBrazilianDdds =
     [

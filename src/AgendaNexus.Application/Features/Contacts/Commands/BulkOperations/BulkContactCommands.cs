@@ -9,14 +9,15 @@ using MediatR;
 
 namespace AgendaNexus.Application.Features.Contacts.Commands.BulkOperations;
 
-public sealed record BulkActivateContactsCommand(IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
-public sealed record BulkDeactivateContactsCommand(IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
-public sealed record BulkDeleteContactsCommand(IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
+public sealed record BulkActivateContactsCommand(Guid UserId, IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
+public sealed record BulkDeactivateContactsCommand(Guid UserId, IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
+public sealed record BulkDeleteContactsCommand(Guid UserId, IReadOnlyCollection<Guid> Ids) : IRequest<BulkOperationResponse>;
 
 public sealed class BulkActivateContactsCommandValidator : AbstractValidator<BulkActivateContactsCommand>
 {
     public BulkActivateContactsCommandValidator()
     {
+        RuleFor(x => x.UserId).NotEmpty();
         RuleFor(x => x.Ids)
             .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("A lista de identificadores é obrigatória.")
@@ -31,6 +32,7 @@ public sealed class BulkDeactivateContactsCommandValidator : AbstractValidator<B
 {
     public BulkDeactivateContactsCommandValidator()
     {
+        RuleFor(x => x.UserId).NotEmpty();
         RuleFor(x => x.Ids)
             .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("A lista de identificadores é obrigatória.")
@@ -45,6 +47,7 @@ public sealed class BulkDeleteContactsCommandValidator : AbstractValidator<BulkD
 {
     public BulkDeleteContactsCommandValidator()
     {
+        RuleFor(x => x.UserId).NotEmpty();
         RuleFor(x => x.Ids)
             .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("A lista de identificadores é obrigatória.")
@@ -70,7 +73,7 @@ public sealed class BulkActivateContactsCommandHandler : IRequestHandler<BulkAct
 
     public async Task<BulkOperationResponse> Handle(BulkActivateContactsCommand request, CancellationToken cancellationToken)
     {
-        var contacts = await LoadContactsAsync(_writeRepository, request.Ids, cancellationToken);
+        var contacts = await LoadContactsAsync(_writeRepository, request.UserId, request.Ids, cancellationToken);
 
         foreach (var contact in contacts)
         {
@@ -84,7 +87,7 @@ public sealed class BulkActivateContactsCommandHandler : IRequestHandler<BulkAct
         {
             await _eventPublisher.PublishAsync(
                 new ContactIntegrationEvent(
-                    Guid.NewGuid(), contact.Id, "ContactActivated",
+                    Guid.NewGuid(), request.UserId, contact.Id, "ContactActivated",
                     contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
                 cancellationToken);
         }
@@ -94,11 +97,12 @@ public sealed class BulkActivateContactsCommandHandler : IRequestHandler<BulkAct
 
     internal static async Task<IReadOnlyCollection<Contact>> LoadContactsAsync(
         IContactWriteRepository writeRepository,
+        Guid userId,
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken)
     {
         var distinctIds = ids.Distinct().ToList();
-        var contacts = await writeRepository.GetByIdsForUpdateAsync(distinctIds, cancellationToken);
+        var contacts = await writeRepository.GetByIdsForUpdateAsync(userId, distinctIds, cancellationToken);
 
         if (contacts.Count == 0)
             throw new NotFoundException("Nenhum dos contatos informados foi encontrado.");
@@ -122,7 +126,7 @@ public sealed class BulkDeactivateContactsCommandHandler : IRequestHandler<BulkD
 
     public async Task<BulkOperationResponse> Handle(BulkDeactivateContactsCommand request, CancellationToken cancellationToken)
     {
-        var contacts = await BulkActivateContactsCommandHandler.LoadContactsAsync(_writeRepository, request.Ids, cancellationToken);
+        var contacts = await BulkActivateContactsCommandHandler.LoadContactsAsync(_writeRepository, request.UserId, request.Ids, cancellationToken);
 
         foreach (var contact in contacts)
         {
@@ -136,7 +140,7 @@ public sealed class BulkDeactivateContactsCommandHandler : IRequestHandler<BulkD
         {
             await _eventPublisher.PublishAsync(
                 new ContactIntegrationEvent(
-                    Guid.NewGuid(), contact.Id, "ContactDeactivated",
+                    Guid.NewGuid(), request.UserId, contact.Id, "ContactDeactivated",
                     contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
                 cancellationToken);
         }
@@ -160,7 +164,7 @@ public sealed class BulkDeleteContactsCommandHandler : IRequestHandler<BulkDelet
 
     public async Task<BulkOperationResponse> Handle(BulkDeleteContactsCommand request, CancellationToken cancellationToken)
     {
-        var contacts = await BulkActivateContactsCommandHandler.LoadContactsAsync(_writeRepository, request.Ids, cancellationToken);
+        var contacts = await BulkActivateContactsCommandHandler.LoadContactsAsync(_writeRepository, request.UserId, request.Ids, cancellationToken);
 
         _writeRepository.DeleteRange(contacts);
         await _writeRepository.SaveChangesAsync(cancellationToken);
@@ -169,7 +173,7 @@ public sealed class BulkDeleteContactsCommandHandler : IRequestHandler<BulkDelet
         {
             await _eventPublisher.PublishAsync(
                 new ContactIntegrationEvent(
-                    Guid.NewGuid(), contact.Id, "ContactDeleted",
+                    Guid.NewGuid(), request.UserId, contact.Id, "ContactDeleted",
                     contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
                 cancellationToken);
         }

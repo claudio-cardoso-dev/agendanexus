@@ -16,6 +16,10 @@ public sealed class ContactConfiguration : IEntityTypeConfiguration<Contact>
             .HasColumnName("id")
             .ValueGeneratedNever();
 
+        builder.Property(c => c.UserId)
+            .HasColumnName("user_id")
+            .IsRequired();
+
         builder.Property(c => c.Name)
             .HasColumnName("name")
             .HasMaxLength(150)
@@ -51,18 +55,24 @@ public sealed class ContactConfiguration : IEntityTypeConfiguration<Contact>
             .HasDefaultValue(false)
             .IsRequired();
 
-        builder.HasIndex(c => c.Email)
-            .IsUnique()
-            .HasDatabaseName("ux_contacts_email");
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(c => c.UserId)
+            .HasConstraintName("fk_contacts_users_user_id")
+            .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(c => c.Phone)
+        builder.HasIndex(c => new { c.UserId, c.Email })
             .IsUnique()
-            .HasDatabaseName("ux_contacts_phone");
+            .HasDatabaseName("ux_contacts_user_email");
+
+        builder.HasIndex(c => new { c.UserId, c.Phone })
+            .IsUnique()
+            .HasDatabaseName("ux_contacts_user_phone");
 
         builder.HasIndex(c => c.Name)
             .HasDatabaseName("ix_contacts_name");
 
-        builder.HasIndex(c => c.IsActive)
-            .HasDatabaseName("ix_contacts_is_active");
+        builder.HasIndex(c => new { c.UserId, c.IsActive })
+            .HasDatabaseName("ix_contacts_user_active");
     }
 }

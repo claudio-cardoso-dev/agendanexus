@@ -24,8 +24,10 @@ public sealed class UpdateContactRequestValidator : AbstractValidator<UpdateCont
                 .WithMessage("O e-mail informado não é válido.")
             .MustAsync(async (_, email, context, cancellationToken) =>
             {
+                var userId = GetUserId(context);
                 var contactId = GetContactId(context);
                 return !await readRepository.ExistsByEmailAsync(
+                    userId,
                     Contact.NormalizeEmail(email),
                     contactId,
                     cancellationToken);
@@ -40,14 +42,27 @@ public sealed class UpdateContactRequestValidator : AbstractValidator<UpdateCont
                 .WithMessage("O telefone deve ser um número brasileiro válido com DDD (ex: (11) 98765-4321 ou (11) 3456-7890).")
             .MustAsync(async (_, phone, context, cancellationToken) =>
             {
+                var userId = GetUserId(context);
                 var contactId = GetContactId(context);
                 return !await readRepository.ExistsByPhoneAsync(
+                    userId,
                     Contact.NormalizePhone(phone),
                     contactId,
                     cancellationToken);
             })
                 .WithMessage("Já existe outro contato cadastrado com este telefone.")
                 .WithErrorCode("DuplicatePhone");
+    }
+
+    private static Guid GetUserId(ValidationContext<UpdateContactRequest> context)
+    {
+        if (context.RootContextData.TryGetValue(ValidationRules.UserIdContextKey, out var value)
+            && value is Guid id)
+        {
+            return id;
+        }
+
+        return Guid.Empty;
     }
 
     private static Guid? GetContactId(ValidationContext<UpdateContactRequest> context)

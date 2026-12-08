@@ -55,7 +55,7 @@ AgendaNexus/
 │   ├── AgendaNexus.Infrastructure/         # EF Core + Migrations, Dapper, ClosedXML, JWT/PasswordHasher e RabbitMQ (Publisher/Consumer)
 │   └── AgendaNexus.API/                    # AuthController, ContactsController, Swagger Bearer, CORS e GlobalExceptionMiddleware
 ├── tests/
-│   └── AgendaNexus.Tests/                  # 113 testes unitários backend (xUnit, Moq e FluentAssertions)
+│   └── AgendaNexus.Tests/                  # 100 testes unitários backend (xUnit, Moq e FluentAssertions)
 └── frontend/                               # SPA Vue 3 + Vite + TypeScript + Axios + PrimeVue
     ├── Dockerfile                          # Build multi-stage Node 22 -> Nginx 1.27 Alpine
     ├── nginx.conf                          # SPA fallback, Gzip, cache de assets e headers de segurança
@@ -81,9 +81,10 @@ AgendaNexus/
 | Campo | Tipo (.NET / PostgreSQL) | Descrição |
 | --- | --- | --- |
 | `Id` | `Guid` / `uuid` | Identificador único gerado no domínio |
+| `UserId` | `Guid` / `uuid` | Identificador da conta proprietária (`FK -> users.id`, isolamento multiusuário) |
 | `Name` | `string` / `varchar(150)` | Nome completo (mínimo 3 caracteres, normalizado com `Trim`) |
-| `Email` | `string` / `varchar(254)` | E-mail normalizado em minúsculas, único (`ux_contacts_email`) |
-| `Phone` | `string` / `varchar(20)` | Telefone brasileiro normalizado para 10 ou 11 dígitos, único (`ux_contacts_phone`) |
+| `Email` | `string` / `varchar(254)` | E-mail normalizado em minúsculas, único por usuário (`ux_contacts_user_email`) |
+| `Phone` | `string` / `varchar(20)` | Telefone brasileiro normalizado para 10 ou 11 dígitos, único por usuário (`ux_contacts_user_phone`) |
 | `CreatedAt` | `DateTime` / `timestamptz` | Data/hora UTC de criação |
 | `UpdatedAt` | `DateTime?` / `timestamptz` | Data/hora UTC da última atualização (`null` na criação) |
 | `IsActive` | `bool` / `boolean` | Status ativo/inativo do contato (padrão `true`) |
@@ -94,7 +95,7 @@ AgendaNexus/
 1. **Nome**: obrigatório, mínimo de **3 caracteres** e máximo de **150 caracteres**.
 2. **E-mail**: obrigatório, formato válido com domínio/TLD, até **254 caracteres**, normalizado para minúsculas.
 3. **Telefone Brasileiro**: aceita formatos com ou sem máscara e `+55`, validando os **67 DDDs oficiais da ANATEL**, celular (11 dígitos com 9º dígito), fixo (10 dígitos iniciando em 2–5) e rejeitando dígitos repetidos.
-4. **Duplicidade em Duas Camadas**: checagem assíncrona no `FluentValidation` via Dapper (excluindo o próprio `Id` em `PUT`) + índices únicos `ux_contacts_email` e `ux_contacts_phone` no PostgreSQL.
+4. **Duplicidade em Duas Camadas (por usuário)**: checagem assíncrona no `FluentValidation` via Dapper (excluindo o próprio `Id` em `PUT`) + índices únicos compostos `ux_contacts_user_email (user_id, email)` e `ux_contacts_user_phone (user_id, phone)` no PostgreSQL. Cada conta possui agenda e trilha de auditoria isoladas (proteção contra IDOR).
 5. **Busca Inteligente**: termos alfanuméricos (ex.: `"maria 2"`) buscam literalmente em nome/e-mail sem falso positivo de dígitos; termos exclusivamente telefônicos (ex.: `"(11) 98765-4321"`) normalizam dígitos para encontrar telefones formatados.
 6. **Exportação CSV e Excel**: respeita os filtros ativos ou exporta **somente os contatos selecionados** quando a seleção múltipla estiver ativa; CSV em UTF-8 com BOM e proteção contra *CSV Formula Injection*, Excel `.xlsx` nativo via ClosedXML.
 
@@ -178,7 +179,7 @@ docker compose down -v     # remove também volumes
 
 ## Como Rodar os Testes
 
-O projeto conta com **132 testes automatizados** (**113** no backend + **19** no frontend):
+O projeto conta com **119 testes automatizados** (**100** no backend + **19** no frontend):
 
 ### Backend (.NET 8 — xUnit + Moq + FluentAssertions)
 

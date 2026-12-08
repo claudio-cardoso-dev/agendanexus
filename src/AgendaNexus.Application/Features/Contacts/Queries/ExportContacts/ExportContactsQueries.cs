@@ -9,13 +9,14 @@ using MediatR;
 
 namespace AgendaNexus.Application.Features.Contacts.Queries.ExportContacts;
 
-public sealed record ExportContactsCsvQuery(ContactQueryParameters Parameters) : IRequest<ExportFileResult>;
-public sealed record ExportContactsExcelQuery(ContactQueryParameters Parameters) : IRequest<ExportFileResult>;
+public sealed record ExportContactsCsvQuery(Guid UserId, ContactQueryParameters Parameters) : IRequest<ExportFileResult>;
+public sealed record ExportContactsExcelQuery(Guid UserId, ContactQueryParameters Parameters) : IRequest<ExportFileResult>;
 
 public sealed class ExportContactsCsvQueryValidator : AbstractValidator<ExportContactsCsvQuery>
 {
     public ExportContactsCsvQueryValidator()
     {
+        RuleFor(x => x.UserId).NotEmpty();
         RuleFor(x => x.Parameters)
             .NotNull()
             .SetValidator(new ContactQueryParametersValidator());
@@ -26,6 +27,7 @@ public sealed class ExportContactsExcelQueryValidator : AbstractValidator<Export
 {
     public ExportContactsExcelQueryValidator()
     {
+        RuleFor(x => x.UserId).NotEmpty();
         RuleFor(x => x.Parameters)
             .NotNull()
             .SetValidator(new ContactQueryParametersValidator());
@@ -51,7 +53,7 @@ public sealed class ExportContactsCsvQueryHandler : IRequestHandler<ExportContac
     public async Task<ExportFileResult> Handle(ExportContactsCsvQuery request, CancellationToken cancellationToken)
     {
         var filter = _mapper.Map<ContactFilter>(request.Parameters);
-        var contacts = await _readRepository.GetAllAsync(filter, cancellationToken);
+        var contacts = await _readRepository.GetAllAsync(request.UserId, filter, cancellationToken);
         return _exporter.ExportToCsv(contacts);
     }
 }
@@ -75,7 +77,7 @@ public sealed class ExportContactsExcelQueryHandler : IRequestHandler<ExportCont
     public async Task<ExportFileResult> Handle(ExportContactsExcelQuery request, CancellationToken cancellationToken)
     {
         var filter = _mapper.Map<ContactFilter>(request.Parameters);
-        var contacts = await _readRepository.GetAllAsync(filter, cancellationToken);
+        var contacts = await _readRepository.GetAllAsync(request.UserId, filter, cancellationToken);
         return _exporter.ExportToExcel(contacts);
     }
 }

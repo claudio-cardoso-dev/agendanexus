@@ -9,7 +9,7 @@ using Dapper;
 namespace AgendaNexus.Infrastructure.Repositories;
 
 /// <summary>
-/// Repositório de leitura e paginação utilizando Dapper + PostgreSQL.
+/// Repositório de leitura e paginação utilizando Dapper + PostgreSQL (com isolamento por usuário).
 /// </summary>
 public sealed partial class ContactReadRepository : IContactReadRepository
 {
@@ -20,31 +20,35 @@ public sealed partial class ContactReadRepository : IContactReadRepository
         _connectionFactory = connectionFactory;
     }
 
-    public async Task<Contact?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<Contact?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
     {
         const string sql = """
             SELECT
-                id          AS Id,
-                name        AS Name,
-                email       AS Email,
-                phone       AS Phone,
+                id            AS Id,
+                user_id       AS UserId,
+                name          AS Name,
+                email         AS Email,
+                phone         AS Phone,
                 created_at    AS CreatedAt,
                 updated_at    AS UpdatedAt,
                 is_active     AS IsActive,
                 has_whatsapp  AS HasWhatsApp
             FROM contacts
-            WHERE id = @Id;
+            WHERE user_id = @UserId AND id = @Id;
             """;
 
         using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
-        var command = new CommandDefinition(sql, new { Id = id }, cancellationToken: cancellationToken);
+        var command = new CommandDefinition(sql, new { UserId = userId, Id = id }, cancellationToken: cancellationToken);
 
         return await connection.QuerySingleOrDefaultAsync<Contact>(command);
     }
 
-    public async Task<PagedResult<Contact>> GetPagedAsync(ContactFilter filter, CancellationToken cancellationToken = default)
+    public async Task<PagedResult<Contact>> GetPagedAsync(
+        Guid userId,
+        ContactFilter filter,
+        CancellationToken cancellationToken = default)
     {
-        var (whereSql, parameters, orderByColumn, sortDirection) = BuildQueryComponents(filter);
+        var (whereSql, parameters, orderByColumn, sortDirection) = BuildQueryComponents(userId, filter);
 
         var offset = (filter.PageNumber - 1) * filter.PageSize;
         parameters.Add("PageSize", filter.PageSize);
@@ -54,10 +58,11 @@ public sealed partial class ContactReadRepository : IContactReadRepository
         sqlBuilder.AppendLine($"SELECT COUNT(*) FROM contacts {whereSql};");
         sqlBuilder.AppendLine($"""
             SELECT
-                id          AS Id,
-                name        AS Name,
-                email       AS Email,
-                phone       AS Phone,
+                id            AS Id,
+                user_id       AS UserId,
+                name          AS Name,
+                email         AS Email,
+                phone         AS Phone,
                 created_at    AS CreatedAt,
                 updated_at    AS UpdatedAt,
                 is_active     AS IsActive,
@@ -84,16 +89,20 @@ public sealed partial class ContactReadRepository : IContactReadRepository
         };
     }
 
-    public async Task<IReadOnlyCollection<Contact>> GetAllAsync(ContactFilter filter, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyCollection<Contact>> GetAllAsync(
+        Guid userId,
+        ContactFilter filter,
+        CancellationToken cancellationToken = default)
     {
-        var (whereSql, parameters, orderByColumn, sortDirection) = BuildQueryComponents(filter);
+        var (whereSql, parameters, orderByColumn, sortDirection) = BuildQueryComponents(userId, filter);
 
         var sql = $"""
             SELECT
-                id          AS Id,
-                name        AS Name,
-                email       AS Email,
-                phone       AS Phone,
+                id            AS Id,
+                user_id       AS UserId,
+                name          AS Name,
+                email         AS Email,
+                phone         AS Phone,
                 created_at    AS CreatedAt,
                 updated_at    AS UpdatedAt,
                 is_active     AS IsActive,
@@ -110,10 +119,12 @@ public sealed partial class ContactReadRepository : IContactReadRepository
     }
 
     private static (string WhereSql, DynamicParameters Parameters, string OrderByColumn, string SortDirection) BuildQueryComponents(
+        Guid userId,
         ContactFilter filter)
     {
-        var whereClauses = new List<string>();
+        var whereClauses = new List<string> { "user_id = @UserId" };
         var parameters = new DynamicParameters();
+        parameters.Add("UserId", userId);
 
         if (filter.Ids is { Count: > 0 })
         {
@@ -146,10 +157,7 @@ public sealed partial class ContactReadRepository : IContactReadRepository
             }
         }
 
-        var whereSql = whereClauses.Count > 0
-            ? $"WHERE {string.Join(" AND ", whereClauses)}"
-            : string.Empty;
-
+        var whereSql = $"WHERE {string.Join(" AND ", whereClauses)}";
         var orderByColumn = ResolveOrderByColumn(filter.SortBy);
         var sortDirection = filter.SortDescending ? "DESC" : "ASC";
 
@@ -157,36 +165,38 @@ public sealed partial class ContactReadRepository : IContactReadRepository
     }
 
     public async Task<bool> ExistsByEmailAsync(
+        Guid userId,
         string normalizedEmail,
         Guid? excludeContactId = null,
         CancellationToken cancellationToken = default)
     {
         var sql = excludeContactId.HasValue
-            ? "SELECT EXISTS (SELECT 1 FROM contacts WHERE email = @Email AND id <> @ExcludeId);"
-            : "SELECT EXISTS (SELECT 1 FROM contacts WHERE email = @Email);";
+            ? "SELECT EXISTS (SELECT 1 FROM contacts WHERE user_id = @UserId AND email = @Email AND id <> @ExcludeId);"
+            : "SELECT EXISTS (SELECT 1 FROM contacts WHERE user_id = @UserId AND email = @Email);";
 
         using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
         var command = new CommandDefinition(
             sql,
-            new { Email = normalizedEmail, ExcludeId = excludeContactId },
+            new { UserId = userId, Email = normalizedEmail, ExcludeId = excludeContactId },
             cancellationToken: cancellationToken);
 
         return await connection.ExecuteScalarAsync<bool>(command);
     }
 
     public async Task<bool> ExistsByPhoneAsync(
+        Guid userId,
         string normalizedPhone,
         Guid? excludeContactId = null,
         CancellationToken cancellationToken = default)
     {
         var sql = excludeContactId.HasValue
-            ? "SELECT EXISTS (SELECT 1 FROM contacts WHERE phone = @Phone AND id <> @ExcludeId);"
-            : "SELECT EXISTS (SELECT 1 FROM contacts WHERE phone = @Phone);";
+            ? "SELECT EXISTS (SELECT 1 FROM contacts WHERE user_id = @UserId AND phone = @Phone AND id <> @ExcludeId);"
+            : "SELECT EXISTS (SELECT 1 FROM contacts WHERE user_id = @UserId AND phone = @Phone);";
 
         using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
         var command = new CommandDefinition(
             sql,
-            new { Phone = normalizedPhone, ExcludeId = excludeContactId },
+            new { UserId = userId, Phone = normalizedPhone, ExcludeId = excludeContactId },
             cancellationToken: cancellationToken);
 
         return await connection.ExecuteScalarAsync<bool>(command);

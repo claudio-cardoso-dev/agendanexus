@@ -8,12 +8,13 @@ using MediatR;
 
 namespace AgendaNexus.Application.Features.Contacts.Queries.GetContactsPaged;
 
-public sealed record GetContactsPagedQuery(ContactQueryParameters Parameters) : IRequest<PagedResult<ContactResponse>>;
+public sealed record GetContactsPagedQuery(Guid UserId, ContactQueryParameters Parameters) : IRequest<PagedResult<ContactResponse>>;
 
 public sealed class GetContactsPagedQueryValidator : AbstractValidator<GetContactsPagedQuery>
 {
     public GetContactsPagedQueryValidator()
     {
+        RuleFor(x => x.UserId).NotEmpty();
         RuleFor(x => x.Parameters)
             .NotNull()
             .SetValidator(new ContactQueryParametersValidator());
@@ -36,7 +37,7 @@ public sealed class GetContactsPagedQueryHandler : IRequestHandler<GetContactsPa
         CancellationToken cancellationToken)
     {
         var filter = _mapper.Map<ContactFilter>(request.Parameters);
-        var paged = await _readRepository.GetPagedAsync(filter, cancellationToken);
+        var paged = await _readRepository.GetPagedAsync(request.UserId, filter, cancellationToken);
         return _mapper.Map<PagedResult<ContactResponse>>(paged);
     }
 }

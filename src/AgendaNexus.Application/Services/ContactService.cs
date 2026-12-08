@@ -42,32 +42,41 @@ public sealed class ContactService : IContactService
     }
 
     public async Task<PagedResult<ContactResponse>> GetPagedAsync(
+        Guid userId,
         ContactQueryParameters parameters,
         CancellationToken cancellationToken = default)
     {
         await _queryValidator.ValidateAndThrowAsync(parameters, cancellationToken);
 
         var filter = _mapper.Map<ContactFilter>(parameters);
-        var pagedContacts = await _readRepository.GetPagedAsync(filter, cancellationToken);
+        var pagedContacts = await _readRepository.GetPagedAsync(userId, filter, cancellationToken);
 
         return _mapper.Map<PagedResult<ContactResponse>>(pagedContacts);
     }
 
-    public async Task<ContactResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ContactResponse> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
     {
-        var contact = await _readRepository.GetByIdAsync(id, cancellationToken)
+        var contact = await _readRepository.GetByIdAsync(userId, id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), id);
 
         return _mapper.Map<ContactResponse>(contact);
     }
 
     public async Task<ContactResponse> CreateAsync(
+        Guid userId,
         CreateContactRequest request,
         CancellationToken cancellationToken = default)
     {
-        await _createValidator.ValidateAndThrowAsync(request, cancellationToken);
+        var validationContext = new ValidationContext<CreateContactRequest>(request);
+        validationContext.RootContextData[ValidationRules.UserIdContextKey] = userId;
 
-        var contact = new Contact(request.Name, request.Email, request.Phone, request.HasWhatsApp);
+        var validationResult = await _createValidator.ValidateAsync(validationContext, cancellationToken);
+        if (!validationResult.IsValid)
+        {
+            throw new ValidationException(validationResult.Errors);
+        }
+
+        var contact = new Contact(userId, request.Name, request.Email, request.Phone, request.HasWhatsApp);
 
         await _writeRepository.AddAsync(contact, cancellationToken);
         await _writeRepository.SaveChangesAsync(cancellationToken);
@@ -76,14 +85,16 @@ public sealed class ContactService : IContactService
     }
 
     public async Task<ContactResponse> UpdateAsync(
+        Guid userId,
         Guid id,
         UpdateContactRequest request,
         CancellationToken cancellationToken = default)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(userId, id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), id);
 
         var validationContext = new ValidationContext<UpdateContactRequest>(request);
+        validationContext.RootContextData[ValidationRules.UserIdContextKey] = userId;
         validationContext.RootContextData[ValidationRules.ContactIdContextKey] = id;
 
         var validationResult = await _updateValidator.ValidateAsync(validationContext, cancellationToken);
@@ -100,9 +111,9 @@ public sealed class ContactService : IContactService
         return _mapper.Map<ContactResponse>(contact);
     }
 
-    public async Task ActivateAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task ActivateAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(userId, id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), id);
 
         contact.Activate();
@@ -110,9 +121,9 @@ public sealed class ContactService : IContactService
         await _writeRepository.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task DeactivateAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task DeactivateAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(userId, id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), id);
 
         contact.Deactivate();
@@ -120,9 +131,9 @@ public sealed class ContactService : IContactService
         await _writeRepository.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task DeleteAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(userId, id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), id);
 
         _writeRepository.Delete(contact);
@@ -130,10 +141,11 @@ public sealed class ContactService : IContactService
     }
 
     public async Task<BulkOperationResponse> BulkActivateAsync(
+        Guid userId,
         BulkContactsRequest request,
         CancellationToken cancellationToken = default)
     {
-        var contacts = await LoadContactsForBulkOperationAsync(request, cancellationToken);
+        var contacts = await LoadContactsForBulkOperationAsync(userId, request, cancellationToken);
 
         foreach (var contact in contacts)
         {
@@ -146,10 +158,11 @@ public sealed class ContactService : IContactService
     }
 
     public async Task<BulkOperationResponse> BulkDeactivateAsync(
+        Guid userId,
         BulkContactsRequest request,
         CancellationToken cancellationToken = default)
     {
-        var contacts = await LoadContactsForBulkOperationAsync(request, cancellationToken);
+        var contacts = await LoadContactsForBulkOperationAsync(userId, request, cancellationToken);
 
         foreach (var contact in contacts)
         {
@@ -162,10 +175,11 @@ public sealed class ContactService : IContactService
     }
 
     public async Task<BulkOperationResponse> BulkDeleteAsync(
+        Guid userId,
         BulkContactsRequest request,
         CancellationToken cancellationToken = default)
     {
-        var contacts = await LoadContactsForBulkOperationAsync(request, cancellationToken);
+        var contacts = await LoadContactsForBulkOperationAsync(userId, request, cancellationToken);
 
         _writeRepository.DeleteRange(contacts);
         await _writeRepository.SaveChangesAsync(cancellationToken);
@@ -174,13 +188,14 @@ public sealed class ContactService : IContactService
     }
 
     private async Task<IReadOnlyCollection<Contact>> LoadContactsForBulkOperationAsync(
+        Guid userId,
         BulkContactsRequest request,
         CancellationToken cancellationToken)
     {
         await _bulkValidator.ValidateAndThrowAsync(request, cancellationToken);
 
         var distinctIds = request.Ids.Distinct().ToList();
-        var contacts = await _writeRepository.GetByIdsForUpdateAsync(distinctIds, cancellationToken);
+        var contacts = await _writeRepository.GetByIdsForUpdateAsync(userId, distinctIds, cancellationToken);
 
         if (contacts.Count == 0)
         {
@@ -191,25 +206,27 @@ public sealed class ContactService : IContactService
     }
 
     public async Task<ExportFileResult> ExportToCsvAsync(
+        Guid userId,
         ContactQueryParameters parameters,
         CancellationToken cancellationToken = default)
     {
         await _queryValidator.ValidateAndThrowAsync(parameters, cancellationToken);
 
         var filter = _mapper.Map<ContactFilter>(parameters);
-        var contacts = await _readRepository.GetAllAsync(filter, cancellationToken);
+        var contacts = await _readRepository.GetAllAsync(userId, filter, cancellationToken);
 
         return _exporter.ExportToCsv(contacts);
     }
 
     public async Task<ExportFileResult> ExportToExcelAsync(
+        Guid userId,
         ContactQueryParameters parameters,
         CancellationToken cancellationToken = default)
     {
         await _queryValidator.ValidateAndThrowAsync(parameters, cancellationToken);
 
         var filter = _mapper.Map<ContactFilter>(parameters);
-        var contacts = await _readRepository.GetAllAsync(filter, cancellationToken);
+        var contacts = await _readRepository.GetAllAsync(userId, filter, cancellationToken);
 
         return _exporter.ExportToExcel(contacts);
     }

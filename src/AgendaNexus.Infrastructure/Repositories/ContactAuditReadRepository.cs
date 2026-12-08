@@ -15,12 +15,14 @@ public sealed class ContactAuditReadRepository : IContactAuditReadRepository
     }
 
     public async Task<IReadOnlyCollection<ContactAuditLog>> GetRecentAsync(
+        Guid userId,
         int limit = 50,
         CancellationToken cancellationToken = default)
     {
         const string sql = """
             SELECT
                 id            AS Id,
+                user_id       AS UserId,
                 contact_id    AS ContactId,
                 event_type    AS EventType,
                 contact_name  AS ContactName,
@@ -29,12 +31,13 @@ public sealed class ContactAuditReadRepository : IContactAuditReadRepository
                 occurred_at   AS OccurredAt,
                 processed_at  AS ProcessedAt
             FROM contact_audit_logs
+            WHERE user_id = @UserId
             ORDER BY occurred_at DESC
             LIMIT @Limit;
             """;
 
         using var connection = await _connectionFactory.CreateOpenConnectionAsync(cancellationToken);
-        var command = new CommandDefinition(sql, new { Limit = limit }, cancellationToken: cancellationToken);
+        var command = new CommandDefinition(sql, new { UserId = userId, Limit = limit }, cancellationToken: cancellationToken);
 
         return (await connection.QueryAsync<ContactAuditLog>(command)).AsList();
     }

@@ -66,21 +66,25 @@ namespace AgendaNexus.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
                     b.HasKey("Id");
-
-                    b.HasIndex("Email")
-                        .IsUnique()
-                        .HasDatabaseName("ux_contacts_email");
-
-                    b.HasIndex("IsActive")
-                        .HasDatabaseName("ix_contacts_is_active");
 
                     b.HasIndex("Name")
                         .HasDatabaseName("ix_contacts_name");
 
-                    b.HasIndex("Phone")
+                    b.HasIndex("UserId", "Email")
                         .IsUnique()
-                        .HasDatabaseName("ux_contacts_phone");
+                        .HasDatabaseName("ux_contacts_user_email");
+
+                    b.HasIndex("UserId", "IsActive")
+                        .HasDatabaseName("ix_contacts_user_active");
+
+                    b.HasIndex("UserId", "Phone")
+                        .IsUnique()
+                        .HasDatabaseName("ux_contacts_user_phone");
 
                     b.ToTable("contacts", (string)null);
                 });
@@ -127,13 +131,17 @@ namespace AgendaNexus.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at");
 
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ContactId")
                         .HasDatabaseName("ix_contact_audit_logs_contact_id");
 
-                    b.HasIndex("OccurredAt")
-                        .HasDatabaseName("ix_contact_audit_logs_occurred_at");
+                    b.HasIndex("UserId", "OccurredAt")
+                        .HasDatabaseName("ix_contact_audit_logs_user_occurred_at");
 
                     b.ToTable("contact_audit_logs", (string)null);
                 });
@@ -181,6 +189,26 @@ namespace AgendaNexus.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ux_users_email");
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("AgendaNexus.Domain.Entities.Contact", b =>
+                {
+                    b.HasOne("AgendaNexus.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_contacts_users_user_id");
+                });
+
+            modelBuilder.Entity("AgendaNexus.Domain.Entities.ContactAuditLog", b =>
+                {
+                    b.HasOne("AgendaNexus.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_contact_audit_logs_users_user_id");
                 });
 #pragma warning restore 612, 618
         }

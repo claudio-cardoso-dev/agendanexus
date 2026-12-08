@@ -7,9 +7,9 @@ using MediatR;
 
 namespace AgendaNexus.Application.Features.Contacts.Commands.StatusAndDelete;
 
-public sealed record ActivateContactCommand(Guid Id) : IRequest;
-public sealed record DeactivateContactCommand(Guid Id) : IRequest;
-public sealed record DeleteContactCommand(Guid Id) : IRequest;
+public sealed record ActivateContactCommand(Guid UserId, Guid Id) : IRequest;
+public sealed record DeactivateContactCommand(Guid UserId, Guid Id) : IRequest;
+public sealed record DeleteContactCommand(Guid UserId, Guid Id) : IRequest;
 
 public sealed class ActivateContactCommandHandler : IRequestHandler<ActivateContactCommand>
 {
@@ -26,7 +26,7 @@ public sealed class ActivateContactCommandHandler : IRequestHandler<ActivateCont
 
     public async Task Handle(ActivateContactCommand request, CancellationToken cancellationToken)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(request.Id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(request.UserId, request.Id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), request.Id);
 
         contact.Activate();
@@ -35,7 +35,7 @@ public sealed class ActivateContactCommandHandler : IRequestHandler<ActivateCont
 
         await _eventPublisher.PublishAsync(
             new ContactIntegrationEvent(
-                Guid.NewGuid(), contact.Id, "ContactActivated",
+                Guid.NewGuid(), request.UserId, contact.Id, "ContactActivated",
                 contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
             cancellationToken);
     }
@@ -56,7 +56,7 @@ public sealed class DeactivateContactCommandHandler : IRequestHandler<Deactivate
 
     public async Task Handle(DeactivateContactCommand request, CancellationToken cancellationToken)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(request.Id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(request.UserId, request.Id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), request.Id);
 
         contact.Deactivate();
@@ -65,7 +65,7 @@ public sealed class DeactivateContactCommandHandler : IRequestHandler<Deactivate
 
         await _eventPublisher.PublishAsync(
             new ContactIntegrationEvent(
-                Guid.NewGuid(), contact.Id, "ContactDeactivated",
+                Guid.NewGuid(), request.UserId, contact.Id, "ContactDeactivated",
                 contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
             cancellationToken);
     }
@@ -86,7 +86,7 @@ public sealed class DeleteContactCommandHandler : IRequestHandler<DeleteContactC
 
     public async Task Handle(DeleteContactCommand request, CancellationToken cancellationToken)
     {
-        var contact = await _writeRepository.GetByIdForUpdateAsync(request.Id, cancellationToken)
+        var contact = await _writeRepository.GetByIdForUpdateAsync(request.UserId, request.Id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), request.Id);
 
         _writeRepository.Delete(contact);
@@ -94,7 +94,7 @@ public sealed class DeleteContactCommandHandler : IRequestHandler<DeleteContactC
 
         await _eventPublisher.PublishAsync(
             new ContactIntegrationEvent(
-                Guid.NewGuid(), contact.Id, "ContactDeleted",
+                Guid.NewGuid(), request.UserId, contact.Id, "ContactDeleted",
                 contact.Name, contact.Email, contact.Phone, DateTime.UtcNow),
             cancellationToken);
     }

@@ -7,8 +7,8 @@ namespace AgendaNexus.Domain.Interfaces;
 /// </summary>
 public interface IContactWriteRepository
 {
-    Task<Contact?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<Contact>> GetByIdsForUpdateAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
+    Task<Contact?> GetByIdForUpdateAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<Contact>> GetByIdsForUpdateAsync(Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
     Task AddAsync(Contact contact, CancellationToken cancellationToken = default);
     void Update(Contact contact);
     void Delete(Contact contact);

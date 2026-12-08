@@ -6,6 +6,7 @@ namespace AgendaNexus.Domain.Entities;
 public sealed partial class Contact
 {
     public Guid Id { get; private set; }
+    public Guid UserId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
     public string Phone { get; private set; } = string.Empty;
@@ -17,9 +18,13 @@ public sealed partial class Contact
     // Construtor para materialização pelo EF Core e Dapper
     private Contact() { }
 
-    public Contact(string name, string email, string phone, bool hasWhatsApp = false)
+    public Contact(Guid userId, string name, string email, string phone, bool hasWhatsApp = false)
     {
+        if (userId == Guid.Empty)
+            throw new DomainException("O identificador do usuário proprietário é obrigatório.");
+
         Id = Guid.NewGuid();
+        UserId = userId;
         SetName(name);
         SetEmail(email);
         SetPhone(phone);

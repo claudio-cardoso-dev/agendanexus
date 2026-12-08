@@ -17,14 +17,15 @@ public sealed class ContactWriteRepository : IContactWriteRepository
         _context = context;
     }
 
-    public Task<Contact?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken = default)
-        => _context.Contacts.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+    public Task<Contact?> GetByIdForUpdateAsync(Guid userId, Guid id, CancellationToken cancellationToken = default)
+        => _context.Contacts.FirstOrDefaultAsync(c => c.UserId == userId && c.Id == id, cancellationToken);
 
     public async Task<IReadOnlyCollection<Contact>> GetByIdsForUpdateAsync(
+        Guid userId,
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken = default)
         => await _context.Contacts
-            .Where(c => ids.Contains(c.Id))
+            .Where(c => c.UserId == userId && ids.Contains(c.Id))
             .ToListAsync(cancellationToken);
 
     public async Task AddAsync(Contact contact, CancellationToken cancellationToken = default)

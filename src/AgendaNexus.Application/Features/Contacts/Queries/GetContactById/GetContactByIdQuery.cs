@@ -7,7 +7,7 @@ using MediatR;
 
 namespace AgendaNexus.Application.Features.Contacts.Queries.GetContactById;
 
-public sealed record GetContactByIdQuery(Guid Id) : IRequest<ContactResponse>;
+public sealed record GetContactByIdQuery(Guid UserId, Guid Id) : IRequest<ContactResponse>;
 
 public sealed class GetContactByIdQueryHandler : IRequestHandler<GetContactByIdQuery, ContactResponse>
 {
@@ -22,7 +22,7 @@ public sealed class GetContactByIdQueryHandler : IRequestHandler<GetContactByIdQ
 
     public async Task<ContactResponse> Handle(GetContactByIdQuery request, CancellationToken cancellationToken)
     {
-        var contact = await _readRepository.GetByIdAsync(request.Id, cancellationToken)
+        var contact = await _readRepository.GetByIdAsync(request.UserId, request.Id, cancellationToken)
             ?? throw new NotFoundException(nameof(Contact), request.Id);
 
         return _mapper.Map<ContactResponse>(contact);

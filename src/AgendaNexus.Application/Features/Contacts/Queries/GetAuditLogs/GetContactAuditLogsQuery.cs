@@ -5,7 +5,7 @@ using MediatR;
 
 namespace AgendaNexus.Application.Features.Contacts.Queries.GetAuditLogs;
 
-public sealed record GetContactAuditLogsQuery(int Limit = 30) : IRequest<IReadOnlyCollection<ContactAuditLogResponse>>;
+public sealed record GetContactAuditLogsQuery(Guid UserId, int Limit = 30) : IRequest<IReadOnlyCollection<ContactAuditLogResponse>>;
 
 public sealed class GetContactAuditLogsQueryHandler
     : IRequestHandler<GetContactAuditLogsQuery, IReadOnlyCollection<ContactAuditLogResponse>>
@@ -24,7 +24,7 @@ public sealed class GetContactAuditLogsQueryHandler
         CancellationToken cancellationToken)
     {
         var clampedLimit = Math.Clamp(request.Limit, 1, 200);
-        var logs = await _auditReadRepository.GetRecentAsync(clampedLimit, cancellationToken);
+        var logs = await _auditReadRepository.GetRecentAsync(request.UserId, clampedLimit, cancellationToken);
         return _mapper.Map<IReadOnlyCollection<ContactAuditLogResponse>>(logs);
     }
 }

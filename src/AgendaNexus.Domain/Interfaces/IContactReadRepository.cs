@@ -8,9 +8,9 @@ namespace AgendaNexus.Domain.Interfaces;
 /// </summary>
 public interface IContactReadRepository
 {
-    Task<Contact?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
-    Task<PagedResult<Contact>> GetPagedAsync(ContactFilter filter, CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<Contact>> GetAllAsync(ContactFilter filter, CancellationToken cancellationToken = default);
-    Task<bool> ExistsByEmailAsync(string normalizedEmail, Guid? excludeContactId = null, CancellationToken cancellationToken = default);
-    Task<bool> ExistsByPhoneAsync(string normalizedPhone, Guid? excludeContactId = null, CancellationToken cancellationToken = default);
+    Task<Contact?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken = default);
+    Task<PagedResult<Contact>> GetPagedAsync(Guid userId, ContactFilter filter, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<Contact>> GetAllAsync(Guid userId, ContactFilter filter, CancellationToken cancellationToken = default);
+    Task<bool> ExistsByEmailAsync(Guid userId, string normalizedEmail, Guid? excludeContactId = null, CancellationToken cancellationToken = default);
+    Task<bool> ExistsByPhoneAsync(Guid userId, string normalizedPhone, Guid? excludeContactId = null, CancellationToken cancellationToken = default);
 }

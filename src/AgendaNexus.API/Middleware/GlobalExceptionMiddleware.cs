@@ -172,8 +172,9 @@ public sealed class GlobalExceptionMiddleware
             {
                 var detail = pgEx.ConstraintName switch
                 {
-                    "ux_contacts_email" => "Já existe um contato cadastrado com este e-mail.",
-                    "ux_contacts_phone" => "Já existe um contato cadastrado com este telefone.",
+                    "ux_contacts_email" or "ux_contacts_user_email" => "Já existe um contato cadastrado com este e-mail.",
+                    "ux_contacts_phone" or "ux_contacts_user_phone" => "Já existe um contato cadastrado com este telefone.",
+                    "ux_users_email" => "Já existe uma conta cadastrada com este e-mail.",
                     _ => "Violação de restrição de unicidade no banco de dados."
                 };
 

@@ -22,8 +22,12 @@ public sealed class CreateContactRequestValidator : AbstractValidator<CreateCont
             .NotEmpty().WithMessage("O e-mail é obrigatório.")
             .Must(ValidationRules.IsValidEmail)
                 .WithMessage("O e-mail informado não é válido.")
-            .MustAsync(async (email, cancellationToken) =>
-                !await readRepository.ExistsByEmailAsync(Contact.NormalizeEmail(email), null, cancellationToken))
+            .MustAsync(async (_, email, context, cancellationToken) =>
+                !await readRepository.ExistsByEmailAsync(
+                    GetUserId(context),
+                    Contact.NormalizeEmail(email),
+                    null,
+                    cancellationToken))
                 .WithMessage("Já existe um contato cadastrado com este e-mail.")
                 .WithErrorCode("DuplicateEmail");
 
@@ -32,9 +36,24 @@ public sealed class CreateContactRequestValidator : AbstractValidator<CreateCont
             .NotEmpty().WithMessage("O telefone é obrigatório.")
             .Must(ValidationRules.IsValidBrazilianPhone)
                 .WithMessage("O telefone deve ser um número brasileiro válido com DDD (ex: (11) 98765-4321 ou (11) 3456-7890).")
-            .MustAsync(async (phone, cancellationToken) =>
-                !await readRepository.ExistsByPhoneAsync(Contact.NormalizePhone(phone), null, cancellationToken))
+            .MustAsync(async (_, phone, context, cancellationToken) =>
+                !await readRepository.ExistsByPhoneAsync(
+                    GetUserId(context),
+                    Contact.NormalizePhone(phone),
+                    null,
+                    cancellationToken))
                 .WithMessage("Já existe um contato cadastrado com este telefone.")
                 .WithErrorCode("DuplicatePhone");
+    }
+
+    private static Guid GetUserId(ValidationContext<CreateContactRequest> context)
+    {
+        if (context.RootContextData.TryGetValue(ValidationRules.UserIdContextKey, out var value)
+            && value is Guid id)
+        {
+            return id;
+        }
+
+        return Guid.Empty;
     }
 }
