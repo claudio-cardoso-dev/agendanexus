@@ -74,3 +74,7 @@ export interface ContactExportParameters {
   sortBy?: ContactSortField;
   sortDescending?: boolean;
 }
+
+export interface BulkOperationResponse {
+  affectedCount: number;
+}

@@ -24,7 +24,9 @@ const totalRecords = ref(0);
 const loading = ref(false);
 const saving = ref(false);
 const exporting = ref(false);
+const bulkLoading = ref(false);
 const actionLoadingId = ref<string | null>(null);
+const selectedContacts = ref<Contact[]>([]);
 
 const pageNumber = ref(1);
 const pageSize = ref(10);
@@ -59,6 +61,10 @@ async function fetchContacts() {
 
     contacts.value = result.items;
     totalRecords.value = result.totalCount;
+
+    // Mantém selecionados apenas contatos ainda presentes na página atual
+    const currentIds = new Set(result.items.map((c) => c.id));
+    selectedContacts.value = selectedContacts.value.filter((c) => currentIds.has(c.id));
   } catch (error) {
     const parsed = parseApiError(error);
     toast.add({
@@ -75,18 +81,21 @@ async function fetchContacts() {
 function handleSearchUpdate(value: string) {
   search.value = value;
   pageNumber.value = 1;
+  selectedContacts.value = [];
   void fetchContacts();
 }
 
 function handleStatusFilterUpdate(value: StatusFilterValue) {
   statusFilter.value = value;
   pageNumber.value = 1;
+  selectedContacts.value = [];
   void fetchContacts();
 }
 
 function handlePageChange(payload: { pageNumber: number; pageSize: number }) {
   pageNumber.value = payload.pageNumber;
   pageSize.value = payload.pageSize;
+  selectedContacts.value = [];
   void fetchContacts();
 }
 
@@ -94,6 +103,7 @@ function handleSortChange(payload: { sortBy: ContactSortField; sortDescending: b
   sortBy.value = payload.sortBy;
   sortDescending.value = payload.sortDescending;
   pageNumber.value = 1;
+  selectedContacts.value = [];
   void fetchContacts();
 }
 
@@ -248,6 +258,119 @@ function handleDeleteContact(contact: Contact) {
   });
 }
 
+async function handleBulkActivate(selected: Contact[]) {
+  const ids = selected.filter((c) => !c.isActive).map((c) => c.id);
+  if (ids.length === 0) return;
+
+  bulkLoading.value = true;
+  try {
+    const result = await contactService.bulkActivate(ids);
+    selectedContacts.value = [];
+
+    toast.add({
+      severity: 'success',
+      summary: 'Contatos ativados',
+      detail: `${result.affectedCount} ${result.affectedCount === 1 ? 'contato foi ativado' : 'contatos foram ativados'}.`,
+      life: 3500
+    });
+
+    await fetchContacts();
+  } catch (error) {
+    const parsed = parseApiError(error);
+    toast.add({
+      severity: 'error',
+      summary: parsed.summary,
+      detail: parsed.detail,
+      life: 5000
+    });
+  } finally {
+    bulkLoading.value = false;
+  }
+}
+
+async function handleBulkDeactivate(selected: Contact[]) {
+  const ids = selected.filter((c) => c.isActive).map((c) => c.id);
+  if (ids.length === 0) return;
+
+  bulkLoading.value = true;
+  try {
+    const result = await contactService.bulkDeactivate(ids);
+    selectedContacts.value = [];
+
+    toast.add({
+      severity: 'info',
+      summary: 'Contatos desativados',
+      detail: `${result.affectedCount} ${result.affectedCount === 1 ? 'contato foi desativado' : 'contatos foram desativados'}.`,
+      life: 3500
+    });
+
+    await fetchContacts();
+  } catch (error) {
+    const parsed = parseApiError(error);
+    toast.add({
+      severity: 'error',
+      summary: parsed.summary,
+      detail: parsed.detail,
+      life: 5000
+    });
+  } finally {
+    bulkLoading.value = false;
+  }
+}
+
+function handleBulkDelete(selected: Contact[]) {
+  if (selected.length === 0) return;
+
+  const count = selected.length;
+  const label = count === 1 ? 'o contato selecionado' : `os ${count} contatos selecionados`;
+
+  confirm.require({
+    header: 'Confirmar exclusão em lote',
+    message: `Deseja realmente excluir ${label}? Esta ação não pode ser desfeita.`,
+    icon: 'pi pi-exclamation-triangle',
+    rejectProps: {
+      label: 'Cancelar',
+      severity: 'secondary',
+      outlined: true
+    },
+    acceptProps: {
+      label: `Excluir (${count})`,
+      severity: 'danger'
+    },
+    accept: async () => {
+      bulkLoading.value = true;
+      try {
+        const ids = selected.map((c) => c.id);
+        const result = await contactService.bulkDelete(ids);
+        selectedContacts.value = [];
+
+        toast.add({
+          severity: 'success',
+          summary: 'Contatos excluídos',
+          detail: `${result.affectedCount} ${result.affectedCount === 1 ? 'contato foi removido' : 'contatos foram removidos'} da agenda.`,
+          life: 3500
+        });
+
+        if (ids.length >= contacts.value.length && pageNumber.value > 1) {
+          pageNumber.value -= 1;
+        }
+
+        await fetchContacts();
+      } catch (error) {
+        const parsed = parseApiError(error);
+        toast.add({
+          severity: 'error',
+          summary: parsed.summary,
+          detail: parsed.detail,
+          life: 5000
+        });
+      } finally {
+        bulkLoading.value = false;
+      }
+    }
+  });
+}
+
 async function handleExport(format: ExportFormat) {
   exporting.value = true;
   try {
@@ -334,8 +457,11 @@ onMounted(() => {
         :sort-descending="sortDescending"
         :action-loading-id="actionLoadingId"
         :exporting="exporting"
+        :selected-contacts="selectedContacts"
+        :bulk-loading="bulkLoading"
         @update:search="handleSearchUpdate"
         @update:status-filter="handleStatusFilterUpdate"
+        @update:selected-contacts="selectedContacts = $event"
         @page-change="handlePageChange"
         @sort-change="handleSortChange"
         @create="openCreateModal"
@@ -344,6 +470,9 @@ onMounted(() => {
         @delete="handleDeleteContact"
         @refresh="fetchContacts"
         @export="handleExport"
+        @bulk-activate="handleBulkActivate"
+        @bulk-deactivate="handleBulkDeactivate"
+        @bulk-delete="handleBulkDelete"
       />
     </main>
 

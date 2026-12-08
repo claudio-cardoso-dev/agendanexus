@@ -1,5 +1,6 @@
 import { api } from '@/services/api';
 import type {
+  BulkOperationResponse,
   Contact,
   ContactExportParameters,
   ContactQueryParameters,
@@ -82,6 +83,21 @@ export const contactService = {
 
   async remove(id: string): Promise<void> {
     await api.delete(`${RESOURCE}/${id}`);
+  },
+
+  async bulkActivate(ids: string[]): Promise<BulkOperationResponse> {
+    const { data } = await api.patch<BulkOperationResponse>(`${RESOURCE}/bulk/activate`, { ids });
+    return data;
+  },
+
+  async bulkDeactivate(ids: string[]): Promise<BulkOperationResponse> {
+    const { data } = await api.patch<BulkOperationResponse>(`${RESOURCE}/bulk/deactivate`, { ids });
+    return data;
+  },
+
+  async bulkDelete(ids: string[]): Promise<BulkOperationResponse> {
+    const { data } = await api.post<BulkOperationResponse>(`${RESOURCE}/bulk/delete`, { ids });
+    return data;
   },
 
   async exportContacts(

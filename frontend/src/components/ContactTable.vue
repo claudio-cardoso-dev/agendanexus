@@ -27,6 +27,8 @@ interface Props {
   sortDescending: boolean;
   actionLoadingId: string | null;
   exporting: boolean;
+  selectedContacts: Contact[];
+  bulkLoading: boolean;
 }
 
 const props = defineProps<Props>();
@@ -34,6 +36,7 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   (e: 'update:search', value: string): void;
   (e: 'update:statusFilter', value: StatusFilterValue): void;
+  (e: 'update:selectedContacts', value: Contact[]): void;
   (e: 'page-change', payload: { pageNumber: number; pageSize: number }): void;
   (e: 'sort-change', payload: { sortBy: ContactSortField; sortDescending: boolean }): void;
   (e: 'create'): void;
@@ -42,7 +45,26 @@ const emit = defineEmits<{
   (e: 'delete', contact: Contact): void;
   (e: 'refresh'): void;
   (e: 'export', format: ExportFormat): void;
+  (e: 'bulk-activate', contacts: Contact[]): void;
+  (e: 'bulk-deactivate', contacts: Contact[]): void;
+  (e: 'bulk-delete', contacts: Contact[]): void;
 }>();
+
+const selectedCount = computed(() => props.selectedContacts.length);
+const hasInactiveSelected = computed(() => props.selectedContacts.some((c) => !c.isActive));
+const hasActiveSelected = computed(() => props.selectedContacts.some((c) => c.isActive));
+
+function onSelectionChange(value: Contact[] | Contact | null) {
+  if (Array.isArray(value)) {
+    emit('update:selectedContacts', value);
+    return;
+  }
+  emit('update:selectedContacts', value ? [value] : []);
+}
+
+function clearSelection() {
+  emit('update:selectedContacts', []);
+}
 
 const exportMenuRef = ref<InstanceType<typeof Menu> | null>(null);
 
@@ -211,8 +233,59 @@ function getInitials(name: string): string {
       </div>
     </div>
 
+    <div v-if="selectedCount > 0" class="bulk-bar">
+      <div class="bulk-info">
+        <i class="pi pi-check-square bulk-icon" />
+        <span>
+          <strong>{{ selectedCount }}</strong>
+          {{ selectedCount === 1 ? 'contato selecionado' : 'contatos selecionados' }}
+        </span>
+      </div>
+
+      <div class="bulk-actions">
+        <Button
+          icon="pi pi-check-circle"
+          label="Ativar"
+          severity="success"
+          size="small"
+          outlined
+          :loading="bulkLoading"
+          :disabled="!hasInactiveSelected"
+          @click="emit('bulk-activate', selectedContacts)"
+        />
+        <Button
+          icon="pi pi-ban"
+          label="Desativar"
+          severity="warn"
+          size="small"
+          outlined
+          :loading="bulkLoading"
+          :disabled="!hasActiveSelected"
+          @click="emit('bulk-deactivate', selectedContacts)"
+        />
+        <Button
+          icon="pi pi-trash"
+          label="Excluir"
+          severity="danger"
+          size="small"
+          :loading="bulkLoading"
+          @click="emit('bulk-delete', selectedContacts)"
+        />
+        <Button
+          icon="pi pi-times"
+          label="Limpar"
+          severity="secondary"
+          size="small"
+          text
+          :disabled="bulkLoading"
+          @click="clearSelection"
+        />
+      </div>
+    </div>
+
     <DataTable
       :value="contacts"
+      :selection="selectedContacts"
       lazy
       paginator
       striped-rows
@@ -227,6 +300,7 @@ function getInitials(name: string): string {
       paginator-template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown CurrentPageReport"
       current-page-report-template="Exibindo {first} a {last} de {totalRecords} contatos"
       responsive-layout="scroll"
+      @update:selection="onSelectionChange"
       @page="onPage"
       @sort="onSort"
     >
@@ -249,6 +323,8 @@ function getInitials(name: string): string {
           />
         </div>
       </template>
+
+      <Column selection-mode="multiple" header-style="width: 3rem" />
 
       <Column field="name" header="Contato" sortable style="min-width: 15rem">
         <template #body="{ data }">
@@ -388,6 +464,37 @@ function getInitials(name: string): string {
   display: flex;
   align-items: center;
   gap: 0.625rem;
+}
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1.5rem;
+  background: #eef2ff;
+  border-bottom: 1px solid #c7d2fe;
+}
+
+.bulk-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #312e81;
+  font-size: 0.92rem;
+}
+
+.bulk-icon {
+  font-size: 1rem;
+  color: #4f46e5;
+}
+
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .contact-name-cell {
