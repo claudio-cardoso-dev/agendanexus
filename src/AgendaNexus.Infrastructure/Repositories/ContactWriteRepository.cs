@@ -20,6 +20,13 @@ public sealed class ContactWriteRepository : IContactWriteRepository
     public Task<Contact?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken = default)
         => _context.Contacts.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyCollection<Contact>> GetByIdsForUpdateAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+        => await _context.Contacts
+            .Where(c => ids.Contains(c.Id))
+            .ToListAsync(cancellationToken);
+
     public async Task AddAsync(Contact contact, CancellationToken cancellationToken = default)
         => await _context.Contacts.AddAsync(contact, cancellationToken);
 
@@ -28,6 +35,9 @@ public sealed class ContactWriteRepository : IContactWriteRepository
 
     public void Delete(Contact contact)
         => _context.Contacts.Remove(contact);
+
+    public void DeleteRange(IEnumerable<Contact> contacts)
+        => _context.Contacts.RemoveRange(contacts);
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         => _context.SaveChangesAsync(cancellationToken);

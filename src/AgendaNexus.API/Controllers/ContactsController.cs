@@ -100,6 +100,51 @@ public sealed class ContactsController : ControllerBase
     }
 
     /// <summary>
+    /// Ativa vários contatos em lote (IsActive = true).
+    /// </summary>
+    [HttpPatch("bulk/activate")]
+    [ProducesResponseType(typeof(BulkOperationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BulkOperationResponse>> BulkActivate(
+        [FromBody] BulkContactsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _contactService.BulkActivateAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Desativa vários contatos em lote (IsActive = false).
+    /// </summary>
+    [HttpPatch("bulk/deactivate")]
+    [ProducesResponseType(typeof(BulkOperationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BulkOperationResponse>> BulkDeactivate(
+        [FromBody] BulkContactsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _contactService.BulkDeactivateAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Exclui vários contatos em lote do banco de dados.
+    /// </summary>
+    [HttpPost("bulk/delete")]
+    [ProducesResponseType(typeof(BulkOperationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BulkOperationResponse>> BulkDelete(
+        [FromBody] BulkContactsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _contactService.BulkDeleteAsync(request, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
     /// Exporta os contatos filtrados em formato CSV (UTF-8 com BOM, compatível com Excel).
     /// </summary>
     [HttpGet("export/csv")]

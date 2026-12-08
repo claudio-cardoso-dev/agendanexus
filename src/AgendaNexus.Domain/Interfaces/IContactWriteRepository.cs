@@ -8,8 +8,10 @@ namespace AgendaNexus.Domain.Interfaces;
 public interface IContactWriteRepository
 {
     Task<Contact?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<Contact>> GetByIdsForUpdateAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
     Task AddAsync(Contact contact, CancellationToken cancellationToken = default);
     void Update(Contact contact);
     void Delete(Contact contact);
+    void DeleteRange(IEnumerable<Contact> contacts);
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

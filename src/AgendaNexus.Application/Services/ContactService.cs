@@ -19,6 +19,7 @@ public sealed class ContactService : IContactService
     private readonly IValidator<CreateContactRequest> _createValidator;
     private readonly IValidator<UpdateContactRequest> _updateValidator;
     private readonly IValidator<ContactQueryParameters> _queryValidator;
+    private readonly IValidator<BulkContactsRequest> _bulkValidator;
 
     public ContactService(
         IContactWriteRepository writeRepository,
@@ -27,7 +28,8 @@ public sealed class ContactService : IContactService
         IMapper mapper,
         IValidator<CreateContactRequest> createValidator,
         IValidator<UpdateContactRequest> updateValidator,
-        IValidator<ContactQueryParameters> queryValidator)
+        IValidator<ContactQueryParameters> queryValidator,
+        IValidator<BulkContactsRequest> bulkValidator)
     {
         _writeRepository = writeRepository;
         _readRepository = readRepository;
@@ -36,6 +38,7 @@ public sealed class ContactService : IContactService
         _createValidator = createValidator;
         _updateValidator = updateValidator;
         _queryValidator = queryValidator;
+        _bulkValidator = bulkValidator;
     }
 
     public async Task<PagedResult<ContactResponse>> GetPagedAsync(
@@ -124,6 +127,67 @@ public sealed class ContactService : IContactService
 
         _writeRepository.Delete(contact);
         await _writeRepository.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<BulkOperationResponse> BulkActivateAsync(
+        BulkContactsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var contacts = await LoadContactsForBulkOperationAsync(request, cancellationToken);
+
+        foreach (var contact in contacts)
+        {
+            contact.Activate();
+            _writeRepository.Update(contact);
+        }
+
+        await _writeRepository.SaveChangesAsync(cancellationToken);
+        return new BulkOperationResponse(contacts.Count);
+    }
+
+    public async Task<BulkOperationResponse> BulkDeactivateAsync(
+        BulkContactsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var contacts = await LoadContactsForBulkOperationAsync(request, cancellationToken);
+
+        foreach (var contact in contacts)
+        {
+            contact.Deactivate();
+            _writeRepository.Update(contact);
+        }
+
+        await _writeRepository.SaveChangesAsync(cancellationToken);
+        return new BulkOperationResponse(contacts.Count);
+    }
+
+    public async Task<BulkOperationResponse> BulkDeleteAsync(
+        BulkContactsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var contacts = await LoadContactsForBulkOperationAsync(request, cancellationToken);
+
+        _writeRepository.DeleteRange(contacts);
+        await _writeRepository.SaveChangesAsync(cancellationToken);
+
+        return new BulkOperationResponse(contacts.Count);
+    }
+
+    private async Task<IReadOnlyCollection<Contact>> LoadContactsForBulkOperationAsync(
+        BulkContactsRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _bulkValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        var distinctIds = request.Ids.Distinct().ToList();
+        var contacts = await _writeRepository.GetByIdsForUpdateAsync(distinctIds, cancellationToken);
+
+        if (contacts.Count == 0)
+        {
+            throw new NotFoundException("Nenhum dos contatos informados foi encontrado.");
+        }
+
+        return contacts;
     }
 
     public async Task<ExportFileResult> ExportToCsvAsync(

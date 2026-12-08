@@ -260,4 +260,55 @@ public sealed class ContactValidatorsTests
         result.IsValid.Should().BeFalse();
         result.Errors.Should().Contain(e => e.PropertyName == expectedProperty);
     }
+
+    // --- BulkContactsRequestValidator ---
+
+    [Fact]
+    public void BulkValidator_ShouldPass_WhenIdsAreValid()
+    {
+        var validator = new BulkContactsRequestValidator();
+        var request = new BulkContactsRequest([Guid.NewGuid(), Guid.NewGuid()]);
+
+        var result = validator.Validate(request);
+
+        result.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void BulkValidator_ShouldFail_WhenIdsIsEmpty()
+    {
+        var validator = new BulkContactsRequestValidator();
+        var request = new BulkContactsRequest(Array.Empty<Guid>());
+
+        var result = validator.Validate(request);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(BulkContactsRequest.Ids));
+    }
+
+    [Fact]
+    public void BulkValidator_ShouldFail_WhenIdsContainsGuidEmpty()
+    {
+        var validator = new BulkContactsRequestValidator();
+        var request = new BulkContactsRequest([Guid.NewGuid(), Guid.Empty]);
+
+        var result = validator.Validate(request);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(BulkContactsRequest.Ids));
+    }
+
+    [Fact]
+    public void BulkValidator_ShouldFail_WhenIdsExceedsMaxBatchSize()
+    {
+        var validator = new BulkContactsRequestValidator();
+        var ids = Enumerable.Range(0, BulkContactsRequestValidator.MaxBatchSize + 1)
+            .Select(_ => Guid.NewGuid())
+            .ToList();
+
+        var result = validator.Validate(new BulkContactsRequest(ids));
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(BulkContactsRequest.Ids));
+    }
 }

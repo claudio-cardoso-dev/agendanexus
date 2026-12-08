@@ -36,7 +36,8 @@ public sealed class ContactServiceTests
             _mapper,
             new CreateContactRequestValidator(_readRepositoryMock.Object),
             new UpdateContactRequestValidator(_readRepositoryMock.Object),
-            new ContactQueryParametersValidator());
+            new ContactQueryParametersValidator(),
+            new BulkContactsRequestValidator());
     }
 
     // --- GetPagedAsync ---
@@ -439,5 +440,87 @@ public sealed class ContactServiceTests
 
         await act.Should().ThrowAsync<ValidationException>();
         _readRepositoryMock.Verify(r => r.GetAllAsync(It.IsAny<ContactFilter>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // --- Bulk Operations ---
+
+    [Fact]
+    public async Task BulkActivateAsync_ShouldActivateAllFoundContactsInSingleSave()
+    {
+        var c1 = new Contact("Ana Clara", "ana@example.com", "11987654321");
+        var c2 = new Contact("Bruno Lima", "bruno@example.com", "21987654321");
+        c1.Deactivate();
+        c2.Deactivate();
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdsForUpdateAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([c1, c2]);
+
+        var result = await _service.BulkActivateAsync(new BulkContactsRequest([c1.Id, c2.Id, c1.Id]));
+
+        result.AffectedCount.Should().Be(2);
+        c1.IsActive.Should().BeTrue();
+        c2.IsActive.Should().BeTrue();
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task BulkDeactivateAsync_ShouldDeactivateAllFoundContactsInSingleSave()
+    {
+        var c1 = new Contact("Ana Clara", "ana@example.com", "11987654321");
+        var c2 = new Contact("Bruno Lima", "bruno@example.com", "21987654321");
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdsForUpdateAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([c1, c2]);
+
+        var result = await _service.BulkDeactivateAsync(new BulkContactsRequest([c1.Id, c2.Id]));
+
+        result.AffectedCount.Should().Be(2);
+        c1.IsActive.Should().BeFalse();
+        c2.IsActive.Should().BeFalse();
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task BulkDeleteAsync_ShouldDeleteRangeAndSaveChanges()
+    {
+        var c1 = new Contact("Ana Clara", "ana@example.com", "11987654321");
+        var c2 = new Contact("Bruno Lima", "bruno@example.com", "21987654321");
+
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdsForUpdateAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([c1, c2]);
+
+        var result = await _service.BulkDeleteAsync(new BulkContactsRequest([c1.Id, c2.Id]));
+
+        result.AffectedCount.Should().Be(2);
+        _writeRepositoryMock.Verify(r => r.DeleteRange(It.Is<IEnumerable<Contact>>(list => list.Count() == 2)), Times.Once);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task BulkDeleteAsync_ShouldThrowNotFoundException_WhenNoContactsMatchIds()
+    {
+        _writeRepositoryMock
+            .Setup(r => r.GetByIdsForUpdateAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Contact>());
+
+        var act = () => _service.BulkDeleteAsync(new BulkContactsRequest([Guid.NewGuid()]));
+
+        await act.Should().ThrowAsync<NotFoundException>();
+        _writeRepositoryMock.Verify(r => r.DeleteRange(It.IsAny<IEnumerable<Contact>>()), Times.Never);
+        _writeRepositoryMock.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task BulkActivateAsync_ShouldThrowValidationException_WhenIdsListIsEmpty()
+    {
+        var act = () => _service.BulkActivateAsync(new BulkContactsRequest(Array.Empty<Guid>()));
+
+        await act.Should().ThrowAsync<ValidationException>();
+        _writeRepositoryMock.Verify(
+            r => r.GetByIdsForUpdateAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }

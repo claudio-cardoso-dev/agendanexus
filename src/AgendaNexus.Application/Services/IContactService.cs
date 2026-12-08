@@ -12,6 +12,9 @@ public interface IContactService
     Task ActivateAsync(Guid id, CancellationToken cancellationToken = default);
     Task DeactivateAsync(Guid id, CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<BulkOperationResponse> BulkActivateAsync(BulkContactsRequest request, CancellationToken cancellationToken = default);
+    Task<BulkOperationResponse> BulkDeactivateAsync(BulkContactsRequest request, CancellationToken cancellationToken = default);
+    Task<BulkOperationResponse> BulkDeleteAsync(BulkContactsRequest request, CancellationToken cancellationToken = default);
     Task<ExportFileResult> ExportToCsvAsync(ContactQueryParameters parameters, CancellationToken cancellationToken = default);
     Task<ExportFileResult> ExportToExcelAsync(ContactQueryParameters parameters, CancellationToken cancellationToken = default);
 }
