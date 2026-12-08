@@ -104,29 +104,35 @@ export const contactService = {
     format: ExportFormat,
     params: ContactExportParameters
   ): Promise<{ blob: Blob; fileName: string }> {
-    const query: Record<string, string | boolean> = {};
+    const searchParams = new URLSearchParams();
 
-    if (params.search && params.search.trim().length > 0) {
-      query.search = params.search.trim();
-    }
+    if (params.ids && params.ids.length > 0) {
+      for (const id of params.ids) {
+        searchParams.append('ids', id);
+      }
+    } else {
+      if (params.search && params.search.trim().length > 0) {
+        searchParams.append('search', params.search.trim());
+      }
 
-    if (params.isActive !== undefined && params.isActive !== null) {
-      query.isActive = params.isActive;
+      if (params.isActive !== undefined && params.isActive !== null) {
+        searchParams.append('isActive', String(params.isActive));
+      }
     }
 
     if (params.sortBy) {
-      query.sortBy = params.sortBy;
+      searchParams.append('sortBy', params.sortBy);
     }
 
     if (params.sortDescending !== undefined) {
-      query.sortDescending = params.sortDescending;
+      searchParams.append('sortDescending', String(params.sortDescending));
     }
 
     const endpoint = format === 'csv' ? `${RESOURCE}/export/csv` : `${RESOURCE}/export/excel`;
     const fallbackFileName = format === 'csv' ? 'contatos.csv' : 'contatos.xlsx';
 
     const response = await api.get<Blob>(endpoint, {
-      params: query,
+      params: searchParams,
       responseType: 'blob'
     });
 

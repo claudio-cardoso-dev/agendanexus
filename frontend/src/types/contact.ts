@@ -73,6 +73,7 @@ export interface ContactExportParameters {
   isActive?: boolean | null;
   sortBy?: ContactSortField;
   sortDescending?: boolean;
+  ids?: string[];
 }
 
 export interface BulkOperationResponse {

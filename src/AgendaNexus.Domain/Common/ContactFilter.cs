@@ -6,4 +6,5 @@ public sealed record ContactFilter(
     string? Search = null,
     bool? IsActive = null,
     string? SortBy = "name",
-    bool SortDescending = false);
+    bool SortDescending = false,
+    IReadOnlyCollection<Guid>? Ids = null);

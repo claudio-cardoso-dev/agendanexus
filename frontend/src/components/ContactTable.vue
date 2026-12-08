@@ -68,18 +68,29 @@ function clearSelection() {
 
 const exportMenuRef = ref<InstanceType<typeof Menu> | null>(null);
 
-const exportMenuItems: MenuItem[] = [
-  {
-    label: 'Exportar CSV (.csv)',
-    icon: 'pi pi-file',
-    command: () => emit('export', 'csv')
-  },
-  {
-    label: 'Exportar Excel (.xlsx)',
-    icon: 'pi pi-file-excel',
-    command: () => emit('export', 'excel')
-  }
-];
+const exportButtonLabel = computed(() =>
+  selectedCount.value > 0 ? `Exportar (${selectedCount.value})` : 'Exportar'
+);
+
+const exportMenuItems = computed<MenuItem[]>(() => {
+  const suffix =
+    selectedCount.value > 0
+      ? ` (${selectedCount.value} ${selectedCount.value === 1 ? 'selecionado' : 'selecionados'})`
+      : '';
+
+  return [
+    {
+      label: `Exportar CSV (.csv)${suffix}`,
+      icon: 'pi pi-file',
+      command: () => emit('export', 'csv')
+    },
+    {
+      label: `Exportar Excel (.xlsx)${suffix}`,
+      icon: 'pi pi-file-excel',
+      command: () => emit('export', 'excel')
+    }
+  ];
+});
 
 function toggleExportMenu(event: Event) {
   exportMenuRef.value?.toggle(event);
@@ -202,8 +213,8 @@ function getInitials(name: string): string {
       <div class="toolbar-actions">
         <Button
           icon="pi pi-download"
-          label="Exportar"
-          severity="secondary"
+          :label="exportButtonLabel"
+          :severity="selectedCount > 0 ? 'primary' : 'secondary'"
           outlined
           aria-haspopup="true"
           aria-controls="export_contacts_menu"

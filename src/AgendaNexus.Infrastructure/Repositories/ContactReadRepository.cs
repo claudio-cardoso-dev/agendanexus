@@ -112,26 +112,34 @@ public sealed partial class ContactReadRepository : IContactReadRepository
         var whereClauses = new List<string>();
         var parameters = new DynamicParameters();
 
-        if (filter.IsActive.HasValue)
+        if (filter.Ids is { Count: > 0 })
         {
-            whereClauses.Add("is_active = @IsActive");
-            parameters.Add("IsActive", filter.IsActive.Value);
+            whereClauses.Add("id = ANY(@Ids)");
+            parameters.Add("Ids", filter.Ids.Distinct().ToArray());
         }
-
-        if (!string.IsNullOrWhiteSpace(filter.Search))
+        else
         {
-            var trimmedSearch = filter.Search.Trim();
-            parameters.Add("Search", $"%{trimmedSearch}%");
-
-            var phoneDigits = ExtractPhoneSearchDigits(trimmedSearch);
-            if (!string.IsNullOrEmpty(phoneDigits))
+            if (filter.IsActive.HasValue)
             {
-                parameters.Add("PhoneSearch", $"%{phoneDigits}%");
-                whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @PhoneSearch)");
+                whereClauses.Add("is_active = @IsActive");
+                parameters.Add("IsActive", filter.IsActive.Value);
             }
-            else
+
+            if (!string.IsNullOrWhiteSpace(filter.Search))
             {
-                whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @Search)");
+                var trimmedSearch = filter.Search.Trim();
+                parameters.Add("Search", $"%{trimmedSearch}%");
+
+                var phoneDigits = ExtractPhoneSearchDigits(trimmedSearch);
+                if (!string.IsNullOrEmpty(phoneDigits))
+                {
+                    parameters.Add("PhoneSearch", $"%{phoneDigits}%");
+                    whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @PhoneSearch)");
+                }
+                else
+                {
+                    whereClauses.Add("(name ILIKE @Search OR email ILIKE @Search OR phone ILIKE @Search)");
+                }
             }
         }
 

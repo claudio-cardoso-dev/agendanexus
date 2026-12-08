@@ -18,5 +18,14 @@ public sealed class ContactQueryParametersValidator : AbstractValidator<ContactQ
         RuleFor(x => x.SortBy)
             .Must(sortBy => string.IsNullOrWhiteSpace(sortBy) || ValidationRules.AllowedSortFields.Contains(sortBy))
             .WithMessage("Campo de ordenação inválido. Valores permitidos: name, email, createdAt, updatedAt, isActive.");
+
+        When(x => x.Ids is { Count: > 0 }, () =>
+        {
+            RuleFor(x => x.Ids!)
+                .Must(ids => ids.Count <= BulkContactsRequestValidator.MaxBatchSize)
+                .WithMessage($"É possível filtrar no máximo {BulkContactsRequestValidator.MaxBatchSize} contatos selecionados por vez.")
+                .Must(ids => ids.All(id => id != Guid.Empty))
+                .WithMessage("A lista de identificadores selecionados contém valores inválidos.");
+        });
     }
 }

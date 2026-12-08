@@ -8,4 +8,5 @@ public sealed class ContactQueryParameters
     public bool? IsActive { get; set; }
     public string? SortBy { get; set; } = "name";
     public bool SortDescending { get; set; } = false;
+    public List<Guid>? Ids { get; set; }
 }

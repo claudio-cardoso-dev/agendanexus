@@ -373,8 +373,11 @@ function handleBulkDelete(selected: Contact[]) {
 
 async function handleExport(format: ExportFormat) {
   exporting.value = true;
+  const selectedIds = selectedContacts.value.map((c) => c.id);
+
   try {
     const { blob, fileName } = await contactService.exportContacts(format, {
+      ids: selectedIds.length > 0 ? selectedIds : undefined,
       search: search.value,
       isActive: resolveIsActiveFilter(statusFilter.value),
       sortBy: sortBy.value,
@@ -390,10 +393,15 @@ async function handleExport(format: ExportFormat) {
     link.remove();
     URL.revokeObjectURL(url);
 
+    const detail =
+      selectedIds.length > 0
+        ? `${selectedIds.length} ${selectedIds.length === 1 ? 'contato selecionado exportado' : 'contatos selecionados exportados'} em "${fileName}".`
+        : `Arquivo "${fileName}" gerado com sucesso.`;
+
     toast.add({
       severity: 'success',
       summary: 'Exportação concluída',
-      detail: `Arquivo "${fileName}" gerado com sucesso.`,
+      detail,
       life: 3500
     });
   } catch (error) {

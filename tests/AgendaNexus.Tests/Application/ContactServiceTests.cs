@@ -414,6 +414,27 @@ public sealed class ContactServiceTests
     }
 
     [Fact]
+    public async Task ExportToCsvAsync_ShouldForwardSelectedIdsToRepository_WhenIdsAreProvided()
+    {
+        var contact = new Contact("Maria Silva", "maria@example.com", "11987654321");
+
+        _readRepositoryMock
+            .Setup(r => r.GetAllAsync(
+                It.Is<ContactFilter>(f => f.Ids != null && f.Ids.SequenceEqual(new[] { contact.Id })),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([contact]);
+
+        var file = await _service.ExportToCsvAsync(new ContactQueryParameters { Ids = [contact.Id] });
+
+        file.Content.Should().NotBeEmpty();
+        _readRepositoryMock.Verify(
+            r => r.GetAllAsync(
+                It.Is<ContactFilter>(f => f.Ids != null && f.Ids.Count == 1 && f.Ids.Contains(contact.Id)),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task ExportToExcelAsync_ShouldQueryAllFilteredContactsAndReturnXlsxFile()
     {
         var contacts = new List<Contact>

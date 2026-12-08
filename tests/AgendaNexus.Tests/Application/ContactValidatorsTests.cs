@@ -261,6 +261,21 @@ public sealed class ContactValidatorsTests
         result.Errors.Should().Contain(e => e.PropertyName == expectedProperty);
     }
 
+    [Fact]
+    public void QueryParametersValidator_ShouldFail_WhenSelectedIdsContainGuidEmpty()
+    {
+        var validator = new ContactQueryParametersValidator();
+        var parameters = new ContactQueryParameters
+        {
+            Ids = [Guid.NewGuid(), Guid.Empty]
+        };
+
+        var result = validator.Validate(parameters);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(ContactQueryParameters.Ids));
+    }
+
     // --- BulkContactsRequestValidator ---
 
     [Fact]
